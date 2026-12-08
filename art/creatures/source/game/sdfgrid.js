@@ -1,7 +1,7 @@
 // 시안 조각 몸(SDF)을 시안 렌더러와 똑같은 셰이더 함수(setN/view.html 의 prim·grp·map)로 3D 격자에 찍는다(GPU, Edge headless).
 // sdfGrid(setDir, bodyData, vox) → { nx, ny, nz, mn, vox, d: Float32Array(거리), m: Uint8Array(재질) }
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'; // (Edge 헤드리스가 안 되는 PC 는 BROWSER=크롬 경로)
 
 function sdfGrid(setDir, b, vox) {
   const view = fs.readFileSync(path.join(setDir, 'view.html'), 'utf8');

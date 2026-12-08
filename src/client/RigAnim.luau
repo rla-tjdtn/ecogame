@@ -25,6 +25,8 @@ type Body = {
 	tick: number?,
 	chaseW: number,
 	attackW: number,
+	idleT: number,
+	idleRate: number,
 	stat: { frames: number, steps: number, bones: number, err: string?, chaseMax: number? },
 }
 local bodies: { [Model]: Body } = {}
@@ -36,7 +38,7 @@ local function rigData(id: string): any
 end
 
 -- 디자인별 자세를 한 번만 CFrame 으로 바꿔 둔다(괴물 여러 마리가 같이 쓴다). 모든 자세에서 거의 안 움직이는 뼈는 static
-type Compiled = { walk: { { CFrame } }, chase: { { CFrame } }, attack: { CFrame }, live: { number }, static: { number } }
+type Compiled = { walk: { { CFrame } }, chase: { { CFrame } }, attack: { CFrame }, idle: { { CFrame } }?, attackSeq: { { CFrame } }?, live: { number }, static: { number } }
 local compiled: { [string]: Compiled } = {}
 local function toCF(f: { number }?): CFrame
 	if not f then
@@ -67,6 +69,9 @@ local function compile(id: string, R: any): Compiled
 	end
 	local walk, chase = conv(R.walk), conv(R.chase)
 	local attack = conv({ R.attack })[1]
+	-- 대기 8장(서 있을 때 숨 쉬듯 반복) · 덮침 연속 5장(예비 동작 → 덮침). 예전 데이터에는 없을 수 있다
+	local idle = if R.idle then conv(R.idle) else nil
+	local attackSeq = if R.attackSeq then conv(R.attackSeq) else nil
 	local live, static = {}, {}
 	for k = 1, nb do
 		local base = walk[1][k]
@@ -85,9 +90,16 @@ local function compile(id: string, R: any): Compiled
 		if not moves and far(attack[k]) then
 			moves = true
 		end
+		for _, set in { idle or {}, attackSeq or {} } do
+			for i = 1, #set do
+				if not moves and far(set[i][k]) then
+					moves = true
+				end
+			end
+		end
 		table.insert(if moves then live else static, k)
 	end
-	c = { walk = walk, chase = chase, attack = attack, live = live, static = static }
+	c = { walk = walk, chase = chase, attack = attack, idle = idle, attackSeq = attackSeq, live = live, static = static }
 	compiled[id] = c
 	return c
 end
@@ -148,6 +160,8 @@ local function build(model: Model): Body?
 		moveW = 0,
 		chaseW = 0,
 		attackW = 0,
+		idleT = math.random(),
+		idleRate = 1 / (3.0 + math.random() * 1.2), -- (대기 한 번 들썩이는 데 3~4.2초, 마리마다 조금 다르게)
 		stat = RigAnim.stats[id],
 	}
 end
@@ -184,6 +198,7 @@ local function update(b: Body, dt: number)
 			RigAnim.onStep(b.model, b.root.Position + Vector3.new(0, -(b.hip + 1), 0), math.clamp(speed / 10, 0.3, 1.4))
 		end
 	end
+	b.idleT = (b.idleT + dt * b.idleRate) % 1
 	local vis = RigAnim.visible
 	if vis and not vis(b.model) then
 		return -- (몸이 투명하다: 걸음 소리 박자와 섞기 비율만 이어 간다 → 드러나는 순간 자세가 튀지 않는다)
@@ -215,6 +230,21 @@ local function update(b: Body, dt: number)
 	local W0, W1, C0, C1 = WC[i0], WC[i1], CC[i0], CC[i1]
 	local bones = b.bones
 	local useA = aw > E
+	-- 대기: 서 있을 때 기준 자세 = 대기 장면(없으면 걷기 첫 장)
+	local ID = Cc.idle
+	local nI = if ID then #ID else 0
+	local fI = b.idleT * nI
+	local j0 = if ID then math.floor(fI) % nI + 1 else 1
+	local j1 = if ID then j0 % nI + 1 else 1
+	local tI = fI - math.floor(fI)
+	-- 덮침: 덮침 비율(0→1)로 연속 장면을 차례로 지나간다(예비 동작 → 덮침). 비율이 줄면 거꾸로 되돌아온다
+	local AS = Cc.attackSeq
+	local nA = if AS then #AS else 0
+	local fA = if AS then math.clamp(aw, 0, 1) * (nA - 1) else 0
+	local a0 = math.floor(fA) + 1
+	local a1 = math.min(a0 + 1, nA)
+	local tA = fA - math.floor(fA)
+	local wA = math.clamp(aw / 0.2, 0, 1)
 	for _, k in Cc.live do
 		local bone = bones[k]
 		if bone then
@@ -227,11 +257,16 @@ local function update(b: Body, dt: number)
 				m = W0[k]:Lerp(W1[k], t)
 			end
 			if still then
-				local s0 = if useW and useC then WS[k]:Lerp(CS[k], cw) elseif useC then CS[k] else WS[k]
+				local stand = if ID then ID[j0][k]:Lerp(ID[j1][k], tI) else WS[k]
+				local s0 = if useW and useC then stand:Lerp(CS[k], cw) elseif useC then CS[k] else stand
 				m = s0:Lerp(m, mw)
 			end
 			if useA then
-				m = m:Lerp(AT[k], aw)
+				if AS then
+					m = m:Lerp(AS[a0][k]:Lerp(AS[a1][k], tA), wA)
+				else
+					m = m:Lerp(AT[k], aw)
+				end
 			end
 			bone.Transform = m
 		end

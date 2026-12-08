@@ -7,7 +7,7 @@ const { CFG } = require('./bake.js');
 const SRC = path.join(__dirname, '..');
 const META = Object.assign({}, require(path.join(SRC, 'set1/meta.js')), require(path.join(SRC, 'set2/meta2.js')), require(path.join(SRC, 'set3/meta3.js')), require(path.join(SRC, 'set4/meta4.js')));
 const OUTD = path.join(__dirname, 'out', 'face'); fs.mkdirSync(OUTD, { recursive: true });
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'; // (Edge 헤드리스가 안 되는 PC 는 BROWSER=크롬 경로)
 const V = { sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul: (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] };
 const norm = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
 const G = v => [-v[0], v[1], -v[2]];

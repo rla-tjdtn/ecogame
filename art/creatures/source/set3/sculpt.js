@@ -67,7 +67,7 @@ function render(spec, file) {
   file = path.resolve(file); const html = fs.readFileSync(path.join(__dirname, 'view.html'), 'utf8').replace('/*SPEC*/', () => 'const SPEC=' + JSON.stringify(spec) + ';'), h = file.replace(/\.png$/, '.html'); fs.writeFileSync(h, html);
   const tmp = path.join(process.env.TEMP, 'edge-sculpt-' + process.pid);
   try { fs.unlinkSync(file); } catch (e) {}
-  execFileSync('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', ['--headless=new', '--use-angle=' + (process.env.ANGLE || 'd3d11'), '--mute-audio', '--hide-scrollbars', '--force-device-scale-factor=1', `--window-size=${spec.W},${spec.H}`, '--timeout=240000', `--user-data-dir=${tmp}`, `--screenshot=${file}`, 'file:///' + encodeURI(h.split(path.sep).join('/'))], { stdio: 'ignore', timeout: 300000 });
+  execFileSync(process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', ['--headless=new', '--use-angle=' + (process.env.ANGLE || 'd3d11'), '--mute-audio', '--hide-scrollbars', '--force-device-scale-factor=1', `--window-size=${spec.W},${spec.H}`, '--timeout=240000', `--user-data-dir=${tmp}`, `--screenshot=${file}`, 'file:///' + encodeURI(h.split(path.sep).join('/'))], { stdio: 'ignore', timeout: 300000 });
   fs.unlinkSync(h); try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
   return fs.existsSync(file);
 }

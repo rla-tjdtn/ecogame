@@ -15,8 +15,7 @@ const CFG = {
   k2h2: { mod: 'set3/e2h', name: '진열장', budget: 368, walk: { awake: 0.7 }, chase: { awake: 0.7 }, attack: { awake: 0.7, walk: 0.6, headYaw: 10 }, stride: 3.0 },
   k2s1: { mod: 'set2/d2n', name: '다섯 손가락', budget: 384, walk: {}, chase: {}, attack: { walk: 0.7 }, stride: 2.0 },
   k2s2: { mod: 'set3/e2n', name: '가위', budget: 336, walk: { open: 0.75 }, chase: { open: 1 }, attack: { open: 0.35, walk: 0.7 }, stride: 3.0 },
-  // 3장 메인: 부은 자 / 수초, 3장 서브: 아가리 / 칠성 (입 벌림 jaw 는 포즈마다 같게 — 바꾸면 얼굴 도형 순서가 바뀐다)
-  k3h1: { mod: 'set1/c3h', name: '부은 자', budget: 336, walk: {}, chase: {}, attack: { walk: 0.75 }, stride: 2.4 },
+  // 3장 메인: 수초, 3장 서브: 아가리 / 칠성 (입 벌림 jaw 는 포즈마다 같게 — 바꾸면 얼굴 도형 순서가 바뀐다)
   k3h2: { mod: 'set2/d3h', name: '수초', budget: 480, walk: { open: 0.15 }, chase: { open: 1.05 }, attack: { open: 1.3, walk: 0.6 }, stride: 2.8 },
   k3s1: { mod: 'set1/c3n', name: '아가리', budget: 320, walk: { jaw: 52, headUp: 18 }, chase: { jaw: 52, headUp: 18 }, attack: { jaw: 52, headUp: 26, walk: 0.6 }, stride: 1.8 },
   k3s2: { mod: 'set3/e3h', name: '칠성', budget: 352, walk: { gape: 0.6 }, chase: { gape: 0.9 }, attack: { gape: 1.25, walk: 0.6 }, stride: 3.0 },

@@ -3,7 +3,7 @@
 //   views[k] = { eye, R, U, F, scale }  (직교 카메라, scale = 픽셀/스터드)
 //   pix = Float32Array [px, py, k] × N  (px, py = 칸 가운데 기준 픽셀, 위가 +)
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'; // (Edge 헤드리스가 안 되는 PC 는 BROWSER=크롬 경로)
 
 function linePoints(setDir, b, views, pix) {
   const view = fs.readFileSync(path.join(setDir, 'view.html'), 'utf8');

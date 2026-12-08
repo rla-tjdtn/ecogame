@@ -10,7 +10,7 @@ const META = Object.assign({}, require(path.join(SRC, 'set1/meta.js')), require(
 const OUTD = path.join(__dirname, 'out', 'sprites'); fs.mkdirSync(OUTD, { recursive: true });
 const LUAD = path.join(__dirname, '..', '..', '..', '..', 'src', 'shared', 'CreatureSprites'); fs.mkdirSync(LUAD, { recursive: true });
 const YAWS = 8, PITCH = 6, PER = 12, LAYOUTS = [[6, 2], [4, 3], [3, 4], [2, 6]]; // 시트당 12칸: 괴물 모양에 맞춰 칸 비율을 고른다
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'; // (Edge 헤드리스가 안 되는 PC 는 BROWSER=크롬 경로)
 
 function shot(setDir, spec, file) {
   const html = fs.readFileSync(path.join(setDir, 'view.html'), 'utf8').replace('<body style="margin:0;background:#050608">', '<body style="margin:0;background:transparent">').replace('/*SPEC*/', () => 'const SPEC=' + JSON.stringify(spec) + ';');

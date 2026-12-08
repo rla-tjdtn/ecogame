@@ -154,7 +154,7 @@ for (const id of process.argv.slice(2)) {
   const sB = shell(new Float32Array(A.P), new Float32Array(A.N), bodyM.T, OT), sF = shell(faceGame.P, faceGame.N, faceGame.T, OTF);
   const outlineM = { name: 'Outline', P: flip(sB.P), N: flip(sB.N), J: new Uint16Array(A.J), W: new Float32Array(A.W), T: sB.T, color: [1, 1, 1, 1] };
   const faceOutlineM = { name: 'FaceOutline', P: flip(sF.P), N: flip(sF.N), J: FJ, W: FWt, T: sF.T, color: [1, 1, 1, 1] };
-  writeGLB(path.join(__dirname, 'out/mesh', id + '.glb'), [bodyM, faceM, outlineM, faceOutlineM, ...parts.map(L => ({ ...L, P: flip(L.P), N: flip(L.N) }))], A.bones.map(bn => ({ name: bn.name, c: G(bn.c) })));
+  writeGLB(path.join(__dirname, 'out/mesh', id + '.glb'), [bodyM, faceM, outlineM, faceOutlineM, ...parts.map(L => ({ ...L, P: flip(L.P), N: flip(L.N) }))].filter(m => m.T.length > 0) /* 빈 조각(얼굴 없는 괴물)은 넣지 않는다: Roblox 가 못 읽는다 */, A.bones.map(bn => ({ name: bn.name, c: G(bn.c) })));
   const oT = sB.T;
   A.F = { P: Array.from(faceGame.P, x => +x.toFixed(4)), N: Array.from(faceGame.N, x => +x.toFixed(3)), J: Array.from(FJ), W: Array.from(FWt, x => +x.toFixed(3)), T: Array.from(faceGame.T), t: OTF };
   A.BT = Array.from(bodyM.T);

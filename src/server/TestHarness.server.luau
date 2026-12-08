@@ -3429,7 +3429,15 @@ task.spawn(function()
 			readyPlayers(1)
 			task.wait(2)
 			local m = Round.monsters[1]
-			check("creature present", m ~= nil and m.model:GetAttribute("Rig") == 4, m and m.model.Name)
+			-- (PICK=k1h2 처럼 괴물 번호를 주면 그 괴물)
+			if args.Pick and args.Pick ~= "" then
+				for _, mm in Round.monsters do
+					if mm.model:GetAttribute("CreatureId") == args.Pick then
+						m = mm
+					end
+				end
+			end
+			check("creature present", m ~= nil and m.model:GetAttribute("Rig") == 4, m and (m.model.Name .. " " .. tostring(m.model:GetAttribute("CreatureId"))))
 			if p and m then
 				m.startAt = os.clock() + 1e6
 				-- (괴물 크기에 맞춰 거리: 큰 괴물은 더 뒤에서 전신이 들어오게)
@@ -3468,6 +3476,29 @@ task.spawn(function()
 				local rv = ask(p, "revealedModel", m.model)
 				ask(p, "lookAt", nil)
 				check("creature revealed for the screenshot", rv ~= nil and rv.active and rv.visible > 0, rv and rv.visible)
+			end
+		elseif args.Test == "meshinfo" then
+			-- 챕터 괴물 메시 에셋 안에 무엇이 들어 있는지(부품 이름·크기·MeshId·텍스처): PICK=k1h1,k1h2,...
+			local InsertService = game:GetService("InsertService")
+			for id in string.gmatch(args.Pick or "k1h1,k1h2", "[^,]+") do
+				local ms = ReplicatedStorage.Shared.CreatureRigs:FindFirstChild(id)
+				local R = ms and require(ms) :: any
+				local ok, asset = pcall(function()
+					return InsertService:LoadAsset(R.meshId)
+				end)
+				local rows = {}
+				if ok and asset then
+					for _, d in asset:GetDescendants() do
+						if d:IsA("MeshPart") then
+							table.insert(rows, string.format("%s(%s %.1fx%.1fx%.1f tex=%s)", d.Name, d.MeshId:match("%d+$") or "?", d.Size.X, d.Size.Y, d.Size.Z, tostring(d.TextureID ~= "")))
+						elseif d:IsA("SurfaceAppearance") or d:IsA("Bone") == false and not d:IsA("Folder") and not d:IsA("Model") then
+							if #rows < 60 then
+								table.insert(rows, d.ClassName .. ":" .. d.Name)
+							end
+						end
+					end
+				end
+				check(id .. " mesh asset " .. tostring(R and R.meshId), ok and asset ~= nil, table.concat(rows, " | "):sub(1, 900))
 			end
 		elseif args.Test == "revealall" then
 			revealAll()

@@ -187,14 +187,20 @@ function meshIdOf(id) { try { return JSON.parse(fs.readFileSync(path.join(__dirn
     const walkP = [...Array(N_WALK)].map((_, k) => poseOf(ph(c.walk, k / N_WALK)));
     const chaseP = [...Array(N_WALK)].map((_, k) => poseOf(ph(c.chase, k / N_WALK)));
     const attackP = poseOf({ ...base, ...c.attack });
+    // 대기(8장, 반복): 쉬는 자세 ↔ 덮침 자세 사이를 조금(idleAmp, 기본 12%) 숨 쉬듯 오간다
+    // 덮침 연속 동작(5장): 살짝 반대로 젖혔다(예비 동작) → 덮침 자세까지. 게임은 덮침 비율로 이 장면들을 차례로 지나간다(되돌아올 때는 거꾸로)
+    const lerpP = (a, b, t) => { const o = { ...a }; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const va = a[k], vb = b[k]; if (typeof va === 'number' || typeof vb === 'number') { const x = typeof va === 'number' ? va : 0, y = typeof vb === 'number' ? vb : 0; o[k] = x + (y - x) * t; } else o[k] = t >= .5 ? (vb ?? va) : (va ?? vb); } return o; };
+    const attackFull = { ...base, ...c.attack }, IA = c.idleAmp ?? .12, SEQ = c.attackSeq || [-.15, .25, .6, .9, 1];
+    const idleP = [...Array(N_WALK)].map((_, k) => poseOf(lerpP(restP, attackFull, IA * (.5 - .5 * Math.cos(2 * Math.PI * k / N_WALK)))));
+    const attackSeqP = SEQ.map(t => poseOf(lerpP(restP, attackFull, t)));
     // 뼈
     t = Date.now();
-    const bones = planBones(P0, [...walkP.filter((_, k) => k % 2 === 1), ...chaseP.filter((_, k) => k % 2 === 0), attackP]);
+    const bones = planBones(P0, [...walkP.filter((_, k) => k % 2 === 1), ...chaseP.filter((_, k) => k % 2 === 0), attackP, attackSeqP[0], idleP[4]]);
     let adj = adjacency(P0, bones);
     // 뼈가 너무 많으면(로블록스 메시 한 개에 안전한 수) 작은 뼈를 맞닿은 뼈 중 가장 함께 움직이는 것에 합친다
     const MAXB = c.maxBones || 240;
     if (bones.length > MAXB) {
-      const Ps = [...walkP.filter((_, k) => k % 2 === 1), ...chaseP.filter((_, k) => k % 2 === 0), attackP];
+      const Ps = [...walkP.filter((_, k) => k % 2 === 1), ...chaseP.filter((_, k) => k % 2 === 0), attackP, attackSeqP[0], idleP[4]];
       const alive = bones.map(() => true); let n = bones.length;
       const order = bones.map((b, i) => i).sort((a, b) => bones[a].size - bones[b].size);
       for (const bi of order) {
@@ -235,12 +241,12 @@ function meshIdOf(id) { try { return JSON.parse(fs.readFileSync(path.join(__dirn
     console.log(id, 'weights', (Date.now() - t) + 'ms');
     // 자세 프레임: 뼈마다 강체 맞춤 → (사원수, 이동) 게임 좌표. Transform = 뼈 원점 기준 회전 + (D(c) - c)
     const frameOf = P => bones.map(b => { const A = b.idx.flatMap(k => samples(P0[k])), B = b.idx.flatMap(k => samples(P[k])); const { R: Rm, t: tv } = fit(A, B); const q = Gq(matToQuat(Rm)); const dc = V.sub(V.add(mat(Rm, b.c0), tv), b.c0); return [...q.map(x => Math.round(x * 1e4) / 1e4), ...G(dc).map(x => Math.round(x * 1e3) / 1e3)]; });
-    const walk = walkP.map(frameOf), chase = chaseP.map(frameOf), attack = frameOf(attackP);
+    const walk = walkP.map(frameOf), chase = chaseP.map(frameOf), attack = frameOf(attackP), idle = idleP.map(frameOf), attackSeq = attackSeqP.map(frameOf);
     // 자동 검사: 스킨으로 옮긴 정점이 실제 디자인 자세의 표면에 붙어 있는가(걷기 2·추격 2·덮침). 오차가 크면 경고
     {
       const qrot = (q, r) => { const u = [q[0], q[1], q[2]], t2 = V.mul(V.cross(u, r), 2); return V.add(V.add(r, V.mul(t2, q[3])), V.cross(u, t2)); };
       const errs = [], per = [];
-      for (const [F, PP] of [[walk[2], walkP[2]], [chase[2], chaseP[2]], [attack, attackP]]) {
+      for (const [F, PP] of [[walk[2], walkP[2]], [chase[2], chaseP[2]], [attack, attackP], [attackSeq[0], attackSeqP[0]], [idle[4], idleP[4]]]) {
         const live2 = live.map(k => PP[k]);
         for (let v = 0; v < Pd.length; v += 3) {
           const xg = G(Pd[v]); let o = [0, 0, 0];
@@ -261,7 +267,7 @@ function meshIdOf(id) { try { return JSON.parse(fs.readFileSync(path.join(__dirn
     const TT = new Uint32Array(T);
     const gb = bones.map(b => ({ name: b.name, c: G(b.c0).map(x => Math.round(x * 1e3) / 1e3) }));
     writeGLB(path.join(OUTD, id + '.glb'), { P: PG, N: NG, J, W, T: TT }, gb);
-    fs.writeFileSync(path.join(OUTD, id + '_anim.json'), JSON.stringify({ bones: gb, walk, chase, attack, P: Array.from(PG, x => +x.toFixed(3)), N: Array.from(NG, x => +x.toFixed(2)), T: Array.from(TT), J: Array.from(J), W: Array.from(W, x => +x.toFixed(3)) }));
+    fs.writeFileSync(path.join(OUTD, id + '_anim.json'), JSON.stringify({ bones: gb, walk, chase, attack, idle, attackSeq, P: Array.from(PG, x => +x.toFixed(3)), N: Array.from(NG, x => +x.toFixed(2)), T: Array.from(TT), J: Array.from(J), W: Array.from(W, x => +x.toFixed(3)) }));
     const f7 = fr => '{ ' + fr.map(b => '{' + b.join(',') + '}').join(', ') + ' }';
     let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; for (const p of Pd) { const g = G(p); for (let a = 0; a < 3; a++) { mn[a] = Math.min(mn[a], g[a]); mx[a] = Math.max(mx[a], g[a]); } }
     const lua = `--!strict\n-- 자동 생성(art/creatures/source/game/rig.js): ${c.name} — 디자인 ${c.mod}. 손으로 고치지 말 것\n` +
@@ -269,7 +275,7 @@ function meshIdOf(id) { try { return JSON.parse(fs.readFileSync(path.join(__dirn
       `return {\n\tid = "${id}", name = "${c.name}", stride = ${c.stride},\n\tmeshId = ${meshIdOf(id)}, -- 로블록스 에셋 번호(upload.js 가 meshids.json 에 적는다)\n` +
       `\tbounds = { ${mn.map(v => v.toFixed(3)).join(', ')}, ${mx.map(v => v.toFixed(3)).join(', ')} }, -- 메시 경계(게임 좌표, 바닥 y = 0)\n` +
       `\tbones = { ${gb.map(b => `{ ${b.c.join(', ')} }`).join(', ')} },\n` +
-      `\tattack = ${f7(attack)},\n\twalk = {\n${walk.map(f => '\t\t' + f7(f) + ',').join('\n')}\n\t},\n\tchase = {\n${chase.map(f => '\t\t' + f7(f) + ',').join('\n')}\n\t},\n}\n`;
+      `\tattack = ${f7(attack)},\n\tidle = {\n${idle.map(f => '\t\t' + f7(f) + ',').join('\n')}\n\t},\n\tattackSeq = {\n${attackSeq.map(f => '\t\t' + f7(f) + ',').join('\n')}\n\t},\n\twalk = {\n${walk.map(f => '\t\t' + f7(f) + ',').join('\n')}\n\t},\n\tchase = {\n${chase.map(f => '\t\t' + f7(f) + ',').join('\n')}\n\t},\n}\n`;
     fs.writeFileSync(path.join(LUAD, id + '.luau'), lua);
     console.log(id, 'done', (fs.statSync(path.join(OUTD, id + '.glb')).size / 1024).toFixed(0) + 'KB glb', (lua.length / 1024).toFixed(0) + 'KB lua');
   }

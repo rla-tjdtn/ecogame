@@ -160,26 +160,6 @@
     "dur": 1.5
    }
   },
-  "k3h1": {
-   "scream": {
-    "fs": "575314",
-    "q": "drowning gurgle roar",
-    "url": "https://freesound.org/s/575314/",
-    "dur": 3
-   },
-   "steps": {
-    "fs": "376809",
-    "q": "wet footstep puddle",
-    "url": "https://freesound.org/s/376809/",
-    "dur": 0.8
-   },
-   "special": {
-    "fs": "423959",
-    "q": "bubbles water gurgle",
-    "url": "https://freesound.org/s/423959/",
-    "dur": 1.5
-   }
-  },
   "k3h2": {
    "scream": {
     "fs": "268580",
@@ -1292,20 +1272,6 @@
    "file": "pack_ch3.ogg",
    "length": 25.99,
    "index": {
-    "k3h1": {
-     "scream": {
-      "start": 0,
-      "dur": 3
-     },
-     "steps": {
-      "start": 3.3,
-      "dur": 0.8
-     },
-     "special": {
-      "start": 4.4,
-      "dur": 1.5
-     }
-    },
     "k3h2": {
      "scream": {
       "start": 6.2,

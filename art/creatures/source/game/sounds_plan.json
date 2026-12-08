@@ -205,33 +205,6 @@
    "cut": "short"
   }
  },
- "k3h1": {
-  "name": "부은 자",
-  "scream": {
-   "q": [
-    "gurgling water scream",
-    "drowning gurgle roar",
-    "water gurgle groan"
-   ],
-   "cut": "long"
-  },
-  "steps": {
-   "q": [
-    "wet slap sewage squelch",
-    "wet footstep puddle",
-    "mud squelch step"
-   ],
-   "cut": "onset"
-  },
-  "special": {
-   "q": [
-    "water belch bubbling",
-    "bubbles water gurgle",
-    "swamp bubble burp"
-   ],
-   "cut": "short"
-  }
- },
  "k3h2": {
   "name": "수초",
   "scream": {
