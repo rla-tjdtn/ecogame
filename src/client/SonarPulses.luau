@@ -512,13 +512,14 @@ function Pulses.start(origin: Vector3, exclude: Model?, traced: boolean?): boole
 	return true
 end
 
-local function settle(p: Pulse, c: number, d: number)
+local function settle(p: Pulse, c: number, d: number, x: number, y: number, z: number)
 	local segs = World.cellSegs[c]
 	local dyn = p.dynCell[c]
 	if not segs and not dyn then
 		return
 	end
-	local center = World.cellCenter(c)
+	local cs = World.cs
+	local center = World.origin + Vector3.new((x + 0.5) * cs, (y + 0.5) * cs, (z + 0.5) * cs) -- (= World.cellCenter(c))
 	local R = S.Radius
 	if segs then
 		local SM = World.SM
@@ -551,6 +552,7 @@ end
 -- 파면을 limitD 까지 확장. 남은 예산을 돌려준다
 local blockTime = 0 -- (측정) 이 프레임에 구역 선분(원통·문·괴물) 계산에 쓴 시간
 local function expand(p: Pulse, limitD: number, budget: number): number
+	-- (매 칸 하는 일이라 표 필드 대신 지역 변수로: 버킷 위치 bk/bpos, 닿은 칸 수)
 	local nx, ny, nz = World.nx, World.ny, World.nz
 	local occ = World.occ
 	local R = S.Radius
@@ -559,20 +561,27 @@ local function expand(p: Pulse, limitD: number, budget: number): number
 	local bnx, bny, BL = World.bnx, World.bny, World.BLOCK
 	local blockSeen = p.blockSeen
 	local cells = p.cells
+	local nCells = #cells
+	local cellSegs, dynCell = World.cellSegs, p.dynCell
 	local bq, bw = p.bq, p.bw
+	local bk, bpos = p.bk, p.bpos
+	-- (지금 버킷 bk 에는 새 칸이 들어오지 않는다: 이웃 거리 ≥ d + CellSize 라 늘 다음 버킷 이후)
+	local l = bq[bk]
 	while budget > 0 do
 		-- 다음 칸: 지금 버킷에서, 다 썼으면 다음 버킷(버킷 하한이 limitD 를 넘으면 멈춘다)
-		local l = bq[p.bk]
-		if not l or p.bpos > #l then
-			if pending(p) > limitD then
+		if not l or bpos > #l then
+			p.bk, p.bpos = bk, bpos
+			local pd = pending(p)
+			bk, bpos = p.bk, p.bpos
+			if pd > limitD then
 				break
 			end
-			l = bq[p.bk]
-		elseif p.bk * bw > limitD then
+			l = bq[bk]
+		elseif bk * bw > limitD then
 			break
 		end
-		local li = (l :: { number })[p.bpos]
-		p.bpos += 1
+		local li = (l :: { number })[bpos]
+		bpos += 1
 		local d = buffer.readf64(dist, li * 8)
 		-- (음수 = 이미 처리한 칸. 더 짧은 거리로 다시 들어가 남은 예전 항목은 건너뛴다)
 		if d >= 0 then
@@ -590,25 +599,37 @@ local function expand(p: Pulse, limitD: number, budget: number): number
 				budget -= enterBlock(p, b)
 				blockTime += os.clock() - e0
 			end
-			table.insert(cells, g + 1)
-			settle(p, g + 1, d)
-			-- 격자 안쪽 복셀이면 이웃이 격자 밖인지 볼 필요가 없다
+			nCells += 1
+			cells[nCells] = g + 1
+			if cellSegs[g + 1] or dynCell[g + 1] then
+				settle(p, g + 1, d, x, y, z)
+			end
+			-- 이웃 18방향. 거리를 줄이는지(거리 창 읽기 하나)를 먼저 보고, 줄일 때만 격자 경계·벽·모서리 판정을 한다
+			-- (넓은 방에서는 이웃 대부분이 이미 처리됐거나 더 가까워 여기서 끝난다. 조건은 예전과 같고 순서만 바꿨다 → 같은 결과.
+			--  격자 밖 이웃의 창 번호도 창 버퍼 안이다: 처리되는 칸은 시작 칸에서 R/CellSize 칸 안이라 창 가장자리에 닿지 않는다)
 			local inner = x > 0 and y > 0 and z > 0 and x < nx - 1 and y < ny - 1 and z < nz - 1
 			for i = 1, 18 do
 				local nd = d + nbW[i]
 				if nd <= R then
-					local ok = true
-					if not inner then
-						local xx, yy, zz = x + nbDX[i], y + nbDY[i], z + nbDZ[i]
-						ok = xx >= 0 and yy >= 0 and zz >= 0 and xx < nx and yy < ny and zz < nz
-					end
-					if ok and buffer.readu8(occ, g + nbG[i]) == 0 then
-						local na = nbA[i]
-						if na == 0 or (buffer.readu8(occ, g + na) == 0 and buffer.readu8(occ, g + nbB[i]) == 0) then
-							local nl = li + nbL[i]
-							if nd < buffer.readf64(dist, nl * 8) then
+					local nl = li + nbL[i]
+					if nd < buffer.readf64(dist, nl * 8) then
+						local ok = true
+						if not inner then
+							local xx, yy, zz = x + nbDX[i], y + nbDY[i], z + nbDZ[i]
+							ok = xx >= 0 and yy >= 0 and zz >= 0 and xx < nx and yy < ny and zz < nz
+						end
+						if ok and buffer.readu8(occ, g + nbG[i]) == 0 then
+							local na = nbA[i]
+							if na == 0 or (buffer.readu8(occ, g + na) == 0 and buffer.readu8(occ, g + nbB[i]) == 0) then
 								buffer.writef64(dist, nl * 8, nd)
-								push(p, nd, nl)
+								-- (= push(p, nd, nl))
+								local k = nd // bw
+								local q = bq[k]
+								if q then
+									q[#q + 1] = nl
+								else
+									bq[k] = { nl }
+								end
 							end
 						end
 					end
@@ -616,6 +637,7 @@ local function expand(p: Pulse, limitD: number, budget: number): number
 			end
 		end
 	end
+	p.bk, p.bpos = bk, bpos
 	return budget
 end
 

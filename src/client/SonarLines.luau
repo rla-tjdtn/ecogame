@@ -341,6 +341,14 @@ local VIEW_MOVE = 0.5 -- (스터드) 이만큼 움직여도
 local VIEW_NEAR = 4 -- 이보다 가까운 선은 늘 칠한다
 local VIEW_SLACK = 2 -- 선 반 길이·굵기 여유(스터드)
 local dirtyList: { Rec } = {}
+-- 미룬 선 다시 보기를 프레임마다 나눠서(Lines.update 참고)
+local RECHECK_BUDGET = 400
+local SWEEP_TURN = math.cos(math.rad(3)) -- 한 바퀴 시작 뒤 이만큼 돌면 남은 것 전부
+local FRAME_TURN = math.cos(math.rad(4)) -- 한 프레임에 이만큼 돌면(휙 돌리기) 남은 것 전부
+local SWEEP_MOVE = 1.0
+local prevFrameL, prevFrameP = -Vector3.zAxis, Vector3.zero
+local sweepPos, sweepPending = 1, false
+local sweepL, sweepP = -Vector3.zAxis, Vector3.zero
 local vP, vR, vU, vL = Vector3.zero, Vector3.xAxis, Vector3.yAxis, -Vector3.zAxis
 local vTH, vTV = 10, 10
 local lastL, lastU, lastP, lastFov, lastAspect = Vector3.zero, Vector3.zero, Vector3.new(1e9, 0, 0), 0, 0
@@ -467,10 +475,30 @@ function Lines.update(now: number)
 		end
 	end
 	-- 카메라가 돌았거나 움직였다: 미룬 선 중 시야에 들어온 것을 지금 밝기로 칠한다(꺼졌거나 이미 칠한 것은 목록에서 뺀다)
-	if recheck and #dirtyList > 0 then
+	-- 한 번에 목록 전부(수천 개)를 훑지 않고 프레임마다 RECHECK_BUDGET 개씩 이어서 훑는다(한 바퀴 = sweep).
+	-- 안전: 한 바퀴를 시작한 뒤 카메라가 SWEEP_TURN 넘게 돌았거나 SWEEP_MOVE 넘게 움직였으면 남은 것을 이 프레임에 다 훑는다.
+	-- 한 프레임에 FRAME_TURN 넘게 돌아도(휙 돌리기) 그 프레임에 다 훑는다. 한 선을 두 번 다시 보는 사이 카메라가 도는 각은
+	-- 많아야 3×3°+3°+α 로 여유각(VIEW_MARGIN 15°)보다 작아서, 화면에 실제로 들어온 선은 예전처럼 그 프레임에 칠해진다.
+	if recheck then
+		sweepPending = true
+	end
+	if sweepPending and #dirtyList > 0 then
+		if sweepPos > #dirtyList or sweepPos < 1 then
+			sweepPos = 1
+		end
+		if sweepPos == 1 then
+			sweepL, sweepP = vL, vP
+		end
+		local force = vL:Dot(sweepL) < SWEEP_TURN or vL:Dot(prevFrameL) < FRAME_TURN or (vP - sweepP).Magnitude > SWEEP_MOVE or (vP - prevFrameP).Magnitude > SWEEP_MOVE
 		local n = #dirtyList
-		local k = 1
-		while k <= n do
+		-- (전부 훑을 때는 처음부터: 이미 지나간 앞쪽 선도 새 시야로 다시 본다)
+		local k = if force then 1 else sweepPos
+		if force then
+			sweepL, sweepP = vL, vP
+		end
+		local budget = if force then math.huge else RECHECK_BUDGET
+		while k <= n and budget > 0 do
+			budget -= 1
 			local rec = dirtyList[k]
 			local keep = rec.on and rec.dirty and rec.lq ~= rec.q
 			if keep and visible(rec.m) then
@@ -486,7 +514,15 @@ function Lines.update(now: number)
 				n -= 1
 			end
 		end
+		if k > n then
+			sweepPos, sweepPending = 1, false -- (한 바퀴 끝: 다음에 카메라가 다시 돌면 새로)
+		else
+			sweepPos = k
+		end
+	elseif sweepPending then
+		sweepPos, sweepPending = 1, false
 	end
+	prevFrameL, prevFrameP = vL, vP
 	pruneOrder()
 	local c1 = os.clock()
 	local moved = #moveParts
@@ -541,6 +577,7 @@ function Lines.clear()
 		r.dirty = false
 	end
 	table.clear(dirtyList)
+	sweepPos, sweepPending = 1, false
 	while #active > 0 do
 		active[#active].wt = -1
 		release(#active)

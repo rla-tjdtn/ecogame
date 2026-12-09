@@ -2842,7 +2842,7 @@ local function stress()
 	local z = ask(p, "perfx", "reset")
 	check("all sonar lines released after stress", z and z.lineStats.active == 0, z and z.lineStats.active)
 	check("no pulse left running", z and z.pulses == 0, z and z.pulses)
-	check("no sound left over", z and z.sounds <= 3, z and z.sounds)
+	check("no sound left over (none older than 7 s)", z and (z.soundsOld or 0) == 0, z and (tostring(z.sounds) .. " live, " .. tostring(z.soundsOld) .. " old"))
 	R.info.stress = out
 	R.info.spot = { parts = spotParts, at = tostring(spot), monsters = #all, after = z and { instances = z.instances, memMb = r2(z.memMb), sounds = z.sounds, lines = z.lineStats } }
 	-- 서버 괴물 움직임 비용(한 프레임, 괴물 전부)
@@ -3283,9 +3283,175 @@ local function census()
 	R.info.census = rows
 end
 
+-- ─────────────────────────────── 성능: rigbench ───────────────────────────────
+--   rigbench (env STAGE=n 이면 그 챕터만, 아니면 1~10): 맵 위 공중 발판에 그 챕터 3D 시안 괴물을 전부 카메라 앞에 세우고
+--   (음파 없이) 숨김 / 보임+동작 / 동작 멈춤 / Tex 조각 숨김 / 윤곽 숨김 / 추격 동작 조건마다 프레임·렌더·동작 비용을 잰다.
+local function rigbench()
+	local ps = readyPlayers(1)
+	check("player ready", ps ~= nil)
+	if not ps then
+		return
+	end
+	local p = ps[1]
+	local catch0 = Config.Monster.CatchDistance
+	Config.Monster.CatchDistance = -1
+	local stagesList = {}
+	if tonumber(args.Stage) and tonumber(args.Stage) > 0 then
+		stagesList = { tonumber(args.Stage) }
+	else
+		for i = 1, #Config.Stages do
+			table.insert(stagesList, i)
+		end
+	end
+	local seconds = 6 -- (args.Seconds 는 studio-test 가 기본 150 을 넣으므로 쓰지 않는다)
+	local rows = {}
+	for _, i in stagesList do
+		if Round.stageIndex ~= i then
+			Round.startStage(i)
+			task.wait(1)
+		end
+		readyPlayers(1)
+		task.wait(2)
+		-- 맵 위 높은 곳에 발판(맵이 화면에 거의 안 걸리게)
+		local top = -math.huge
+		for _, d in stageFolder():GetDescendants() do
+			if d:IsA("BasePart") then
+				top = math.max(top, d.Position.Y + d.Size.Y / 2)
+			end
+		end
+		local base = Vector3.new(0, top + 300, 0)
+		local pad = Instance.new("Part")
+		pad.Name = "RigBenchPad"
+		pad.Anchored = true
+		pad.Size = Vector3.new(240, 2, 240)
+		pad.CFrame = CFrame.new(base)
+		pad.Color = Color3.new(0, 0, 0)
+		pad.Parent = workspace
+		local eye = base + Vector3.new(0, 1 + 3, 0)
+		local fwd = Vector3.new(0, 0, -1)
+		place(p, base + Vector3.new(0, 4, 0), base + Vector3.new(0, 4, -10))
+		local list = {}
+		for _, m in Round.monsters do
+			if m.alive and m.model.Parent and m.model:GetAttribute("Rig") == 4 then
+				m.startAt = os.clock() + 1e6
+				table.insert(list, m)
+			end
+		end
+		-- 반원 두 줄: 10~16 스터드(가까움: 뼈 매 프레임) · 22~30(2프레임마다)
+		for k, m in list do
+			local row = if k <= 5 then 0 else 1
+			local idx = if row == 0 then k else k - 5
+			local nRow = if row == 0 then math.min(5, #list) else #list - 5
+			local ang = math.rad(-50 + 100 * ((idx - 0.5) / math.max(1, nRow)))
+			local dist = if row == 0 then 13 else 26
+			local dir = Vector3.new(math.sin(ang), 0, -math.cos(ang))
+			local hip = (m.model:GetAttribute("Hip") :: number?) or 2
+			local at = base + dir * dist + Vector3.new(0, 1 + hip + 1, 0)
+			m.model:PivotTo(CFrame.lookAt(at, Vector3.new(base.X, at.Y, base.Z)))
+			for _, d in m.model:GetDescendants() do
+				if d:IsA("BasePart") and d.Name == "HumanoidRootPart" then
+					d.Anchored = true
+				end
+			end
+			if m.root then
+				m.root.Anchored = true
+			end
+		end
+		ask(p, "lookAt", { eye, eye + fwd * 20 + Vector3.new(0, -1.5, 0) })
+		task.wait(3)
+		local ids = {}
+		for _, m in list do
+			table.insert(ids, tostring(m.model:GetAttribute("Creature")))
+		end
+		local out = { stage = i, ids = table.concat(ids, ","), modes = {} }
+		for _, line in ask(p, "rigInfo") or {} do
+			log("[RI] ch" .. i .. " " .. line)
+		end
+		for _, mode in { "hidden", "full", "noanim", "notex", "nooutline", "chase", "hidden" } do
+			ask(p, "rigbench", { mode = mode, seconds = seconds })
+			local r = waitFor(function()
+				return ask(p, "rigbench", "result")
+			end, seconds + 20)
+			if r and r.err then
+				log("[RB] error " .. tostring(r.err))
+				r = nil
+			end
+			if r then
+				local x = string.format(
+					"%s fps %.1f avg %.2f p95 %.2f p99 %.2f worst %.1f rCPU %.2f rGPU %.2f anim %.2f ms/s (worst %.2f) shown %d/%d mem %.0f",
+					mode, r.fps, r.avgMs, r.p95, r.p99, r.worst, r.renderCpuMs, r.renderGpuMs, r.animMsPerSec, r.animWorst, r.shown, r.parts, r.memMb
+				)
+				log(string.format("[RB] ch%d %s", i, x))
+				table.insert(out.modes, r)
+			else
+				check(string.format("ch%d rigbench %s answered", i, mode), false)
+			end
+		end
+		ask(p, "lookAt", nil)
+		pad:Destroy()
+		rows[#rows + 1] = out
+		check(string.format("ch%d rigbench (%d creatures: %s)", i, #list, out.ids), #list > 0)
+	end
+	Config.Monster.CatchDistance = catch0
+	R.info.rigbench = rows
+end
+
+-- ─────────────────────────────── 성능: memcycle ───────────────────────────────
+--   memcycle (env CYCLES=n, 기본 2): 챕터 1~10 을 n 바퀴 돌며 장마다(불러온 뒤 4초) 클라이언트·서버 메모리·인스턴스·Lua 힙을 잰다.
+--   첫 바퀴 = 메시·소리를 처음 불러오는 몫, 둘째 바퀴부터 같은 장 값이 계속 오르면 누수.
+local function memcycle()
+	local ps = readyPlayers(1)
+	check("player ready", ps ~= nil)
+	if not ps then
+		return
+	end
+	local p = ps[1]
+	local cycles = tonumber(args.Cycles) or 2
+	local rows = {}
+	for c = 1, cycles do
+		for i = 1, #Config.Stages do
+			Round.startStage(i)
+			readyPlayers(1)
+			task.wait(4)
+			local x = ask(p, "perfx", "reset") or {}
+			local row = {
+				cycle = c,
+				stage = i,
+				cliMb = r2(x.memMb),
+				cliInst = x.instances,
+				cliLuaKb = x.luaKb and math.floor(x.luaKb),
+				srvMb = r2(Stats:GetTotalMemoryUsageMb()),
+				srvInst = Stats.InstanceCount,
+				srvLuaKb = math.floor(gcinfo()),
+				sounds = x.sounds,
+				soundsOld = x.soundsOld,
+			}
+			rows[#rows + 1] = row
+			log(string.format("[MEM] c%d ch%d cli %.0fMB inst %s luaKB %s | srv %.0fMB inst %d luaKB %d | sounds %s old %s", c, i, row.cliMb or 0, tostring(row.cliInst), tostring(row.cliLuaKb), row.srvMb, row.srvInst, row.srvLuaKb, tostring(row.sounds), tostring(row.soundsOld)))
+		end
+	end
+	-- 둘째 바퀴 - 첫 바퀴(같은 장) 인스턴스 차이: 장을 다시 열 때마다 인스턴스가 쌓이면 누수
+	local grow = 0
+	for _, r in rows do
+		if r.cycle == cycles then
+			for _, q in rows do
+				if q.cycle == cycles - 1 and q.stage == r.stage and r.cliInst and q.cliInst then
+					grow = math.max(grow, r.cliInst - q.cliInst)
+				end
+			end
+		end
+	end
+	check("client instances do not grow between cycles (max +500)", grow <= 500, grow)
+	R.info.memcycle = rows
+end
+
 task.spawn(function()
 	local ok, err = pcall(function()
-		if args.Test == "stress" then
+		if args.Test == "memcycle" then
+			memcycle()
+		elseif args.Test == "rigbench" then
+			rigbench()
+		elseif args.Test == "stress" then
 			stress()
 		elseif args.Test == "soak" then
 			soak()

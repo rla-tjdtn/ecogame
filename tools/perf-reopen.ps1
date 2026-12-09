@@ -13,7 +13,7 @@ public struct R{public int l,t,r,b;}
 public static List<IntPtr> Of(uint pid){var o=new List<IntPtr>();EnumWindows((h,l)=>{uint p;GetWindowThreadProcessId(h,out p);if(p==pid&&IsWindowVisible(h))o.Add(h);return true;},IntPtr.Zero);return o;}
 public static void Click(IntPtr h,int x,int y){IntPtr l=(IntPtr)((y<<16)|x);PostMessage(h,0x200,IntPtr.Zero,l);PostMessage(h,0x201,(IntPtr)1,l);PostMessage(h,0x202,IntPtr.Zero,l);}}
 '@
-$exe = "$env:LOCALAPPDATA\Roblox\Versions\version-8d7a1009c17e4ff8\RobloxStudioBeta.exe"
+$exe = (Get-ChildItem "$env:LOCALAPPDATA\Roblox\Versions\*\RobloxStudioBeta.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName # newest Studio (version folder changes on update)
 if ($ClosePlace) {
 	# 명령줄에 그 플레이스 파일 이름이 든 Studio 만(제목과 상관없이)
 	$Close = $ClosePlace

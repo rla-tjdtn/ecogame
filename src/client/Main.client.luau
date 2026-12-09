@@ -592,6 +592,7 @@ RunService.Heartbeat:Connect(function()
 end)
 
 -- ── 자동 테스트 응답(Studio 테스트 하네스가 만든 TestProbe 가 있을 때만) ──
+local rigbenchResult: any = nil -- (측정) rigbench 결과
 task.spawn(function()
 	local probe = ReplicatedStorage:WaitForChild("TestProbe", 30) :: RemoteFunction?
 	if not probe then
@@ -655,6 +656,15 @@ task.spawn(function()
 			out.instances = Stats.InstanceCount
 			out.sounds = Audio.live
 			out.soundsPeak = Audio.livePeak
+			do -- (누수 검사) 7초 넘게 남아 있는 소리 수: 소리는 늦어도 6초에 지워지므로 늘 0 이어야 한다
+				local old, now = 0, os.clock()
+				for _, e in Audio.liveSet do
+					if now - e.t > 7 then
+						old += 1
+					end
+				end
+				out.soundsOld = old
+			end
 			out.recvKbps = Stats.DataReceiveKbps
 			out.sendKbps = Stats.DataSendKbps
 			if arg == "reset" then
@@ -926,6 +936,137 @@ task.spawn(function()
 			end
 			task.wait(0.4)
 			return MobileUI.state()
+		elseif cmd == "rigInfo" then
+			-- (성능 조사) 3D 괴물 메시 부품의 렌더 설정: 이름·RenderFidelity·DoubleSided·크기, 뼈 수
+			local out = {}
+			for _, inst in CollectionService:GetTagged(Config.Tags.Monster) do
+				if inst:IsA("Model") and inst:GetAttribute("Rig") == 4 and inst:FindFirstChild("Mesh") then
+					local ps, bones = {}, 0
+					for _, d in (inst:FindFirstChild("Mesh") :: Instance):GetDescendants() do
+						if d:IsA("MeshPart") then
+							local okF, fid = pcall(function()
+								return (d :: any).RenderFidelity
+							end)
+							local okD, ds = pcall(function()
+								return (d :: any).DoubleSided
+							end)
+							table.insert(ps, string.format("%s fid=%s ds=%s size=%.1f", d.Name, if okF then tostring(fid) else "?", if okD then tostring(ds) else "?", d.Size.Magnitude))
+						elseif d:IsA("Bone") then
+							bones += 1
+						end
+					end
+					table.insert(out, tostring(inst:GetAttribute("Creature")) .. " bones=" .. bones .. " | " .. table.concat(ps, "; "))
+				end
+			end
+			return out
+		elseif cmd == "rigbench" then
+			-- (성능 측정) 3D 시안 괴물만 따로: arg = { mode, seconds }. 괴물 몸을 직접 보이게/숨기고(음파 없이) 그 동안 프레임·렌더·동작 비용을 잰다.
+			--  mode: hidden(전부 숨김) · full(보임 + 동작) · noanim(보임, 뼈 동작 멈춤) · notex(Tex 조각 숨김) · nooutline(Outline·FaceOutline 숨김) · chase(full + 추격 동작 섞기)
+			-- (프로브는 10초 안에 답해야 하므로 재기는 따로 돌리고, 서버가 arg == "result" 로 결과를 가져간다)
+			if arg == "result" then
+				return rigbenchResult
+			end
+			rigbenchResult = nil
+			local function bench(): any
+				local Stats = game:GetService("Stats")
+				local mode = arg.mode :: string
+				local models, parts = {}, 0
+				for _, inst in CollectionService:GetTagged(Config.Tags.Monster) do
+					if inst:IsA("Model") and inst:GetAttribute("Rig") == 4 and inst:FindFirstChild("Mesh") then
+						table.insert(models, inst)
+					end
+				end
+				local LINEC = Color3.new(1, 1, 1)
+				local shown = 0
+				for _, m in models do
+					for _, d in (m:FindFirstChild("Mesh") :: Instance):GetDescendants() do
+						if d:IsA("MeshPart") then
+							parts += 1
+							local isLine = string.find(d.Name, "Lines", 1, true) ~= nil or string.find(d.Name, "Outline", 1, true) ~= nil
+							local on = mode ~= "hidden"
+							if mode == "notex" and string.sub(d.Name, 1, 3) == "Tex" then
+								on = false
+							elseif mode == "nooutline" and string.find(d.Name, "Outline", 1, true) then
+								on = false
+							end
+							d.Material = if isLine then Enum.Material.Neon else Enum.Material.SmoothPlastic
+							d.Color = if isLine then LINEC else Color3.new(0, 0, 0)
+							d.Transparency = if on then 0 else 1
+							if on then
+								shown += 1
+							end
+						end
+					end
+					if mode == "chase" then
+						m:SetAttribute("State", "Chase")
+					end
+				end
+				local vis0 = RigAnim.visible
+				RigAnim.visible = function(_m: Model): boolean
+					return mode ~= "hidden" and mode ~= "noanim"
+				end
+				task.wait(1)
+				Perf.reset()
+				local dts, rc, rg, n = {}, 0, 0, 0
+				local conn = RunService.RenderStepped:Connect(function(dt)
+					table.insert(dts, dt * 1000)
+					local okc, c = pcall(function()
+						return Stats.RenderCPUFrameTime
+					end)
+					local okg, g = pcall(function()
+						return Stats.RenderGPUFrameTime
+					end)
+					if okc and okg then
+						rc += c
+						rg += g
+						n += 1
+					end
+				end)
+				local t0 = os.clock()
+				task.wait(arg.seconds or 6)
+				conn:Disconnect()
+				local dur = os.clock() - t0
+				local sum = Perf.summary()
+				RigAnim.visible = vis0
+				for _, m in models do
+					for _, d in (m:FindFirstChild("Mesh") :: Instance):GetDescendants() do
+						if d:IsA("MeshPart") then
+							d.Transparency = 1
+						end
+					end
+				end
+				table.sort(dts)
+				local tot = 0
+				for _, v in dts do
+					tot += v
+				end
+				local function pct(q: number): number
+					return if #dts > 0 then dts[math.clamp(math.ceil(#dts * q), 1, #dts)] else 0
+				end
+				local anim = sum.sys and sum.sys.creatureAnim
+				return {
+					mode = mode,
+					models = #models,
+					parts = parts,
+					shown = shown,
+					frames = #dts,
+					fps = #dts / dur,
+					avgMs = if #dts > 0 then tot / #dts else 0,
+					p95 = pct(0.95),
+					p99 = pct(0.99),
+					worst = pct(1),
+					renderCpuMs = if n > 0 then rc / n * 1000 else -1,
+					renderGpuMs = if n > 0 then rg / n * 1000 else -1,
+					animMsPerSec = if anim then anim.avgMs * anim.calls / dur else 0,
+					animWorst = if anim then anim.worstMs else 0,
+					memMb = Stats:GetTotalMemoryUsageMb(),
+				}
+			end
+			task.spawn(function()
+				local okB, res = pcall(bench)
+				rigbenchResult = if okB then res else { err = tostring(res) }
+			end)
+			return true
 		elseif cmd == "reveal" then
 			return Reveal.count()
 		elseif cmd == "scareLook" then
