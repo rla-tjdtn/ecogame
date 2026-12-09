@@ -3508,6 +3508,8 @@ task.spawn(function()
 			require(script.Parent.TestPropMesh)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
 		elseif args.Test == "netaudio" or args.Test == "netflood" then
 			require(script.Parent.TestNetAudio)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
+		elseif args.Test == "stuckqa" then
+			require(script.Parent.TestStuck)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
 		elseif args.Test == "mobile" then
 			mobileTest()
 		else

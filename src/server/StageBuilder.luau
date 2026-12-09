@@ -696,6 +696,16 @@ local function buildGrid(layout: Layout, parent: Instance?, name: string, fl: Fl
 			elseif ch == "v" then
 				local p = c + Vector3.new(0, fy, 0)
 				local spots = { Vector3.new(-2.2, 0, -2.2), Vector3.new(-2.4, 0, 1.6), Vector3.new(1.8, 0, -2.6) }
+				-- 배관은 칸의 -X·-Z 쪽에 몰려 있다. 그쪽 이웃 칸이 문·아치면 반대 구석으로 돌린다
+				-- (문 바로 뒤 배관 사이 틈이 2.3 스터드라 괴물 길찾기 폭(3.2)이 못 지나가 플레이어만 빠지는 문이 됐다: 1장 c27,r23)
+				local function isGate(ch2: string): boolean
+					return ch2 == "D" or ch2 == "A"
+				end
+				if isGate(at(i - 1, j)) or isGate(at(i, j - 1)) then
+					for k, o in spots do
+						spots[k] = -o
+					end
+				end
 				local radii = { 1.0, 0.6, 0.7 }
 				for k, o in spots do
 					Kit.pipe(props, p + o, p + o + Vector3.new(0, H - fy, 0), radii[k], { 0.07, 0.5, 0.93 }, true)

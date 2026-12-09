@@ -25,6 +25,21 @@ type Door = {
 
 local doors: { Door } = {}
 
+-- 괴물 몸(루트)은 문짝과 부딪히지 않는다: 경로 계산은 문짝을 무시하는데(PassThrough), 열린 문짝이 방 쪽으로 튀어나와 있거나
+-- 괴물이 지나가는 중에 누가 문을 닫으면 괴물이 문짝에 걸려 멈췄다. 괴물은 가까이 오면 문을 여니 보기에도 문을 열고 지나간다.
+local PhysicsService = game:GetService("PhysicsService")
+Doors.PANEL_GROUP = "DoorPanel"
+Doors.MONSTER_GROUP = "Monster"
+pcall(function()
+	for _, g in { Doors.PANEL_GROUP, Doors.MONSTER_GROUP } do
+		if not PhysicsService:IsCollisionGroupRegistered(g) then
+			PhysicsService:RegisterCollisionGroup(g)
+		end
+	end
+	PhysicsService:CollisionGroupSetCollidable(Doors.PANEL_GROUP, Doors.MONSTER_GROUP, false)
+	PhysicsService:CollisionGroupSetCollidable(Doors.MONSTER_GROUP, Doors.MONSTER_GROUP, false) -- (좁은 복도에서 괴물끼리 마주쳐 서로 막지 않게)
+end)
+
 local function setPose(d: Door, t: number)
 	local rot = CFrame.Angles(0, d.swing * (math.pi / 2) * t, 0)
 	d.panel.CFrame = d.hinge * rot * d.closedRel
@@ -105,6 +120,7 @@ function Doors.create(parent: Instance, hingeBottom: Vector3, along: Vector3, wi
 	local closedRel = CFrame.new(width / 2, height / 2, 0)
 	local panel = Kit.box(model, hinge * closedRel, Vector3.new(width - 0.1, height - 0.05, 0.3), { name = "Panel" })
 	panel:SetAttribute("ClosedCFrame", panel.CFrame)
+	panel.CollisionGroup = Doors.PANEL_GROUP
 	-- 손잡이(가로 막대) + 판 무늬: 문으로 알아볼 수 있게
 	local handleY = height * 0.45
 	for _, side in { -1, 1 } do

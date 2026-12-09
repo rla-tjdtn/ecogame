@@ -100,6 +100,31 @@ function Baked.build(spec: Spec, cf: CFrame): Model
 				d.CastShadow = false
 				d.Transparency = 1
 				d.CFrame = place * rels[i]
+			end
+			-- 발 높이 맞추기: 몸 메시(Body) 가운데를 경계 가운데에 맞추면, 몸 메시가 전체 경계와 다른 괴물(바닥에 닿는 부분이 흰 선 메시 쪽인
+			-- 미끄럼틀 등)은 뜨거나 박힌다. 실제 메시들의 밑바닥이 디자인 밑바닥(bounds[2], 떠다니는 디자인은 그만큼 위)에 오도록 위아래만 옮긴다
+			local low = math.huge
+			for _, d in parts do
+				if d:IsA("MeshPart") then
+					local cf, h = d.CFrame, d.Size / 2
+					for _, sx in { -1, 1 } do
+						for _, sy in { -1, 1 } do
+							for _, sz in { -1, 1 } do
+								low = math.min(low, (cf * Vector3.new(sx * h.X, sy * h.Y, sz * h.Z)).Y)
+							end
+						end
+					end
+				end
+			end
+			local want = _root.Position.Y - (spec.hip + 1) + bb[2]
+			if low < math.huge and math.abs(low - want) > 0.05 then
+				local shift = Vector3.new(0, want - low, 0)
+				model:SetAttribute("MeshLift", math.floor((want - low) * 100 + 0.5) / 100) -- (시험 기록용)
+				for _, d in parts do
+					d.CFrame = d.CFrame + shift
+				end
+			end
+			for _, d in parts do
 				local w = Instance.new("WeldConstraint")
 				w.Part0 = _root
 				w.Part1 = d

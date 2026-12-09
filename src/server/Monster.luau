@@ -1112,6 +1112,7 @@ function Monster.new(parent: Instance, spawnPos: Vector3, nodes: { Vector3 }, ge
 	pcall(function()
 		root:SetNetworkOwner(nil)
 	end)
+	root.CollisionGroup = Doors.MONSTER_GROUP -- (문짝과 부딪히지 않는다: Doors)
 	local rp = RaycastParams.new()
 	rp.FilterType = Enum.RaycastFilterType.Include
 	rp.FilterDescendantsInstances = { geometry }
@@ -1282,8 +1283,11 @@ end
 -- (테스트용) 경로 계산 횟수·시간, tick 횟수
 Monster.stats = { pathCalls = 0, pathWall = 0, ticks = 0 }
 
-local function feet(p: Vector3): Vector3
-	return p - Vector3.new(0, 4.5, 0)
+-- 발밑(바닥 위 0.5): 루트 가운데에서 HipHeight + 루트 반높이만큼 아래. (예전엔 4.5 고정 = 옛 괴물(HipHeight 4) 기준이라
+-- 챕터 괴물(HipHeight 1~2)은 바닥 1.5~2.5 아래에서 경로를 계산했다 → 2층 바닥판 아래(1층)에서 길이 시작되거나 길을 못 찾아 멈췄다)
+local function feetOf(self: any): Vector3
+	local r = self.root
+	return r.Position - Vector3.new(0, self.hum.HipHeight + r.Size.Y / 2 - 0.5, 0)
 end
 
 -- 경로 계산(양보 있음). 성공하면 true
@@ -1296,7 +1300,7 @@ function Monster.pathTo(self: Monster, rawGoal: Vector3): boolean
 		goal = down.Position + Vector3.new(0, 0.5, 0)
 	end
 	self.legGoal = nil
-	local from = feet(self.root.Position)
+	local from = feetOf(self)
 	local function compute(to: Vector3): boolean
 		local c0 = os.clock()
 		local ok = pcall(function()
@@ -1337,7 +1341,7 @@ end
 -- 구간 끝에 왔다: 최종 목표가 남아 있으면 다음 구간을 계산한다. 최종 목표에 도착했으면 true
 function Monster.nextLeg(self: Monster): boolean
 	local g = self.legGoal
-	if g and (feet(self.root.Position) - g).Magnitude > 4 and self:pathTo(g) then
+	if g and (feetOf(self) - g).Magnitude > 4 and self:pathTo(g) then
 		return false
 	end
 	self.legGoal = nil
@@ -1350,10 +1354,20 @@ function Monster.follow(self: Monster): boolean
 	if #wps == 0 or self.wp > #wps then
 		return self:nextLeg()
 	end
+	local S = self :: any
+	local ss = S.sidestep
+	if ss then
+		-- (막힘 복구: 옆으로 비키는 중)
+		if os.clock() < S.sidestepUntil then
+			self.hum:MoveTo(ss)
+			return false
+		end
+		S.sidestep = nil
+	end
 	local wp = wps[self.wp]
 	local pos = self.root.Position
 	local flat = Vector3.new(wp.Position.X - pos.X, 0, wp.Position.Z - pos.Z)
-	if flat.Magnitude < 2.2 and math.abs(feet(pos).Y - wp.Position.Y) < 4 then
+	if flat.Magnitude < 2.2 and math.abs(feetOf(self).Y - wp.Position.Y) < 4 then
 		self.wp += 1
 		if self.wp > #wps then
 			return self:nextLeg()
@@ -1590,41 +1604,182 @@ function Monster.sense(self: Monster)
 	end
 end
 
+-- 높이 보정: 바닥에 선 괴물의 루트가 제 높이(바닥 위 HipHeight + 루트 반높이)보다 0.6 넘게 낮으면(박힘) 바로 올린다.
+-- force = true 면 높든 낮든 맞춘다(HipHeight 를 바꾼 직후). 1초마다 한 번(run)
+function Monster.groundFix(self: Monster, force: boolean?)
+	local r = self.root
+	local hit = workspace:Raycast(r.Position + Vector3.new(0, 0.5, 0), Vector3.new(0, -12, 0), self.rayParams)
+	if not hit then
+		return
+	end
+	local want = hit.Position.Y + self.hum.HipHeight + r.Size.Y / 2
+	local diff = r.Position.Y - want
+	if (force and math.abs(diff) > 0.05) or (not force and diff < -0.6 and self.hum.FloorMaterial ~= Enum.Material.Air) then
+		self:note(string.format("ground fix %.2f", -diff))
+		r.CFrame = r.CFrame + Vector3.new(0, -diff + 0.05, 0)
+		r.AssemblyLinearVelocity = Vector3.new(r.AssemblyLinearVelocity.X, 0, r.AssemblyLinearVelocity.Z)
+	end
+end
+
+-- 곧장 달려가도 되는가: 무릎 높이에서 몸 너비(가운데·양옆) 세 줄이 대상까지 막히지 않는다.
+-- (머리 높이 시야만 보고 곧장 MoveTo 하면 낮은 가구·난간·계단 턱 너머의 플레이어에게 몸을 박고 멈췄다 → 그때는 경로를 따라간다)
+function Monster.clearRun(self: Monster, tp: Vector3): boolean
+	local my = self.root.Position
+	local h = feetOf(self).Y + 0.4
+	local a = Vector3.new(my.X, h, my.Z)
+	local d = Vector3.new(tp.X, h, tp.Z) - a
+	if d.Magnitude < 0.5 then
+		return true
+	end
+	local side = Vector3.new(-d.Unit.Z, 0, d.Unit.X) * (self.root.Size.X / 2 + 0.2)
+	for _, off in { Vector3.zero, side, -side } do
+		if workspace:Raycast(a + off, d, self.rayParams) then
+			return false
+		end
+	end
+	return true
+end
+
+-- 플레이어 누군가에게 보이는 자리인가(가까이서 벽 없이 보인다). 막힘 복구로 옮길 때는 안 보일 때만 옮긴다
+function Monster.seenByPlayer(self: Monster): boolean
+	local my = self.root.Position
+	for _, e in alivePlayers() do
+		local head = e.root.Position + Vector3.new(0, 1.5, 0)
+		if (head - my).Magnitude < 45 and workspace:Raycast(head, my - head, self.rayParams) == nil then
+			return true
+		end
+	end
+	return false
+end
+
+-- 막힘 복구로 옮길 자리(바닥 위 루트 높이): 가려던 경로 다음 지점, 없으면 벽 없이 보이는 가까운 배회 지점
+function Monster.unstickSpot(self: Monster): Vector3?
+	local my = self.root.Position
+	local lift = self.hum.HipHeight + self.root.Size.Y / 2 + 0.1
+	local function grounded(p: Vector3): Vector3?
+		local hit = workspace:Raycast(p + Vector3.new(0, 3, 0), Vector3.new(0, -10, 0), self.rayParams)
+		return hit and hit.Position + Vector3.new(0, lift, 0)
+	end
+	local ahead = (self :: any).stuckAhead
+	if ahead and (ahead - my).Magnitude > 2 and (ahead - my).Magnitude < 14 then
+		local g = grounded(ahead)
+		if g then
+			return g
+		end
+	end
+	local best, bd = nil, math.huge
+	for _, n in self.nodes do
+		local d = (n - my).Magnitude
+		if d > 3 and d < bd and math.abs(n.Y - my.Y) < 6 and not Monster.isSafe(n) and workspace:Raycast(my, n - my, self.rayParams) == nil then
+			best, bd = n, d
+		end
+	end
+	if not best then
+		for _, n in self.nodes do
+			local d = (n - my).Magnitude
+			if d > 3 and d < bd and not Monster.isSafe(n) then
+				best, bd = n, d
+			end
+		end
+	end
+	return best and grounded(best)
+end
+
+-- 막힘: 1초마다 0.8 스터드도 못 움직였으면 단계별로 —
+-- 1번째) 경로 다시 계산 + 옆으로 비키기(벽 없는 쪽으로 0.8초, 홀수 번째마다)  2번째) (추격이 아니면) 목표 바꾸기
+-- 2번째) 보이지 않을 때 가려던 다음 지점(없으면 가까운 배회 지점)으로 조금 옮기기 — 보이면 계속 비키다가 4번째에는 그래도 옮긴다
+--   (괴물은 음파에만 드러나는 어두운 몸이라 몇 스터드 옮기는 것이 4초 넘게 멈춰 있는 것보다 덜 눈에 띈다)
+-- (쫓던 대상에게 바짝 붙어 있으면(잡기 대기·점프스케어 쿨다운) 막힌 것이 아니다)
 function Monster.checkStuck(self: Monster, moving: boolean)
+	local S = self :: any
 	local now = os.clock()
-	if now - self.progressT < 1.5 then
+	if now - self.progressT < 1.0 then
 		return
 	end
 	local moved = (self.root.Position - self.progressPos).Magnitude
 	self.progressPos = self.root.Position
 	self.progressT = now
-	if not moving or self.hum.WalkSpeed <= 0 then
+	-- 제자리 떨기·맴돌기: 1초마다는 움직여도(왔다갔다, 좁게 빙빙) 5초 동안 3 스터드 안이면 막힌 것으로 본다
+	local S0 = self :: any
+	if not S0.wigglePos or not moving then
+		S0.wigglePos, S0.wiggleT = self.root.Position, now
+	elseif now - S0.wiggleT >= 5 then
+		if (self.root.Position - S0.wigglePos).Magnitude < 3 and moved >= 0.8 then
+			moved = 0 -- (아래에서 막힘으로 처리)
+		end
+		S0.wigglePos, S0.wiggleT = self.root.Position, now
+	end
+	local tr = self.target
+	local tc = tr and tr.Character
+	local trp = tc and tc:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local hugging = self.state == "Chase" and trp ~= nil and (trp.Position - self.root.Position).Magnitude < 5
+	if not moving or self.hum.WalkSpeed <= 0 or hugging then
 		self.stuck = 0
 		return
 	end
-	if moved < 1.0 then
+	if moved < 0.8 then
+		if self.stuck == 0 then
+			S.stuckFrom = self.root.Position
+		end
 		self.stuck += 1
-		self:note("stuck " .. self.stuck)
+		local wps = self.waypoints
+		local nxt = wps[self.wp]
+		if nxt then
+			S.stuckAhead = nxt.Position
+		end
+		-- (기록: 앞을 막은 것 — 시험 보고서가 원인을 적는다)
+		local why = "-"
+		local ah = S.stuckAhead
+		if ah then
+			local a = feetOf(self) + Vector3.new(0, 0.4, 0)
+			local d = Vector3.new(ah.X - a.X, 0, ah.Z - a.Z)
+			local hit = if d.Magnitude > 0.1 then workspace:Raycast(a, d.Unit * math.min(d.Magnitude, 4), self.rayParams) else nil
+			why = if hit then hit.Instance.Name .. "@" .. string.format("%.1f", hit.Distance) else "clear"
+		end
+		self:note("stuck " .. self.stuck .. " " .. why)
 		self.waypoints = {}
-		if self.stuck >= 3 then
+		local my = self.root.Position
+		if self.stuck % 2 == 1 then
+			-- 옆으로 비키기: 가던 쪽의 왼쪽·오른쪽 중 벽이 먼 쪽
+			local fwd = self.root.CFrame.LookVector
+			local ahead = S.stuckAhead
+			if ahead and (Vector3.new(ahead.X - my.X, 0, ahead.Z - my.Z)).Magnitude > 0.5 then
+				fwd = Vector3.new(ahead.X - my.X, 0, ahead.Z - my.Z).Unit
+			end
+			local side = Vector3.new(-fwd.Z, 0, fwd.X)
+			local bestDir, bestFree = nil, 0
+			for _, dir in { side, -side, -fwd, (side - fwd).Unit, (-side - fwd).Unit } do
+				local hit = workspace:Raycast(my, dir * 5, self.rayParams)
+				local free = if hit then hit.Distance else 5
+				if free > bestFree + 0.3 then
+					bestDir, bestFree = dir, free
+				end
+			end
+			if bestDir and bestFree > 1.2 then
+				S.sidestep = my + bestDir * math.min(3, bestFree - 1)
+				S.sidestepUntil = now + 0.8
+				self.hum:MoveTo(S.sidestep)
+			end
+		end
+		if self.stuck >= 2 and self.state ~= "Chase" then
 			-- 목표를 포기하고 다른 곳으로
 			self.goal = nil
-			if self.state ~= "Chase" then
+			if self.state ~= "Wander" and self.state ~= "Return" then
 				self:setState("Wander")
 			end
 		end
-		if self.stuck >= 6 then
-			-- 마지막 수단: 가장 가까운 배회 지점으로 옮긴다
-			local best, bd = self.nodes[1], math.huge
-			for _, n in self.nodes do
-				local d = (n - self.root.Position).Magnitude
-				if d < bd and d > 2 then
-					best, bd = n, d
-				end
+		if self.stuck >= 2 and (self.stuck >= 4 or not self:seenByPlayer()) then
+			local spot = self:unstickSpot()
+			if spot then
+				self:note("unstick -> " .. string.format("%.0f,%.0f,%.0f", spot.X, spot.Y, spot.Z))
+				self.model:PivotTo(CFrame.new(spot) * self.root.CFrame.Rotation)
+				self.root.AssemblyLinearVelocity = Vector3.zero
 			end
-			self.model:PivotTo(CFrame.new(best + Vector3.new(0, 2.2, 0)))
+			S.stuckAhead = nil
 			self.stuck = 0
 		end
+	elseif self.stuck > 0 and S.stuckFrom and (self.root.Position - S.stuckFrom).Magnitude < 3 then
+		-- (조금 움직였다 다시 막히기를 되풀이: 막힌 자리에서 3 스터드 넘게 벗어나야 막힘이 풀린 것으로 본다)
 	else
 		self.stuck = 0
 	end
@@ -1730,7 +1885,7 @@ function Monster.tick(self: Monster)
 			self.waypoints = {}
 			return
 		end
-		if los and d < 14 and math.abs(tp.Y - self.root.Position.Y) < 3 then
+		if los and d < 14 and math.abs(tp.Y - self.root.Position.Y) < 3 and self:clearRun(tp) then
 			self.waypoints = {}
 			self.hum:MoveTo(tp)
 			Doors.openNear(self.root.Position + self.root.CFrame.LookVector * 2, 6, self.root.Position)
@@ -1791,7 +1946,8 @@ function Monster.tick(self: Monster)
 			end
 		end
 		local arrived = self:follow()
-		if arrived or (self.root.Position - goal).Magnitude < 4 then
+		local gflat = Vector3.new(goal.X - self.root.Position.X, 0, goal.Z - self.root.Position.Z).Magnitude
+		if arrived or (self.root.Position - goal).Magnitude < 4 or (gflat < 3 and math.abs(goal.Y - self.root.Position.Y) < 6) then
 			self.searchCenter = goal
 			self.searchUntil = now + MC.SearchTime
 			self:setState("Search")
@@ -1959,7 +2115,7 @@ function Monster.disguiseTick(self: Monster, now: number)
 		if troot and who:GetAttribute("Status") == "Alive" then
 			local tp = troot.Position
 			local flat = Vector3.new(tp.X - my.X, 0, tp.Z - my.Z)
-			if flat.Magnitude > 4 and flat.Magnitude < 30 and self:lineOfSight(tp) then
+			if flat.Magnitude > 4 and flat.Magnitude < 30 and self:lineOfSight(tp) and self:clearRun(tp) then
 				self.hum:MoveTo(tp)
 			else
 				self.hum:MoveTo(my)
@@ -2071,6 +2227,10 @@ function Monster.applyAvatar(self: Monster, desc: HumanoidDescription, who: stri
 	end
 	self.hum.HipHeight = avHum.HipHeight
 	avatar:Destroy()
+	self:groundFix(true)
+	pcall(function()
+		self.root:SetNetworkOwner(nil)
+	end)
 	-- 플레이어와 같은 걷기·서 있기 애니메이션
 	local animator = self.hum:FindFirstChildOfClass("Animator")
 	if not animator then
@@ -2148,7 +2308,12 @@ function Monster.transform(self: Monster)
 		c:Destroy()
 	end
 	self.hum.HipHeight = DOPPEL_HIP
+	-- 바로 바닥 높이로: 아바타 키(HipHeight)가 괴물 모습보다 크면 루트가 떨어지며 바닥까지 주저앉아 1~3초 동안 몸이 2 스터드 박혀 있었다
+	self:groundFix(true)
 	buildBeast(self.model, self.root, self.root.CFrame)
+	pcall(function()
+		self.root:SetNetworkOwner(nil) -- (새 몸을 붙여 소유권이 '자동'으로 돌아갔다: 다시 서버로)
+	end)
 	self.joints = {}
 	for _, name in { "Leg-1", "Leg1", "Arm-1", "Arm1" } do
 		local motor = self.root:FindFirstChild("Joint" .. name) :: Motor6D?
@@ -2435,9 +2600,21 @@ function Monster.run(self: Monster)
 	task.spawn(function()
 		-- 괴물마다 0.1초 주기 안의 다른 시점에 생각하게 흩뿌린다(같은 프레임에 전부 몰려 경로 계산·레이가 겹치지 않게)
 		task.wait(math.random() * 0.1)
+		local n = 0
 		while self.alive and self.model.Parent do
 			local ok, err = pcall(self.tick, self)
 			Monster.stats.ticks += 1
+			n += 1
+			if n % 10 == 0 then
+				-- 네트워크 소유권: 몸에 부품을 붙이면(도플갱어 아바타 입기·변신) 로블록스가 소유권을 '자동'으로 되돌려,
+				-- 가까운 플레이어 쪽에서 물리가 돌며 HipHeight 가 안 먹고 바닥에 주저앉았다(땅 박힘·멈춤). 늘 서버가 갖게 한다
+				pcall(function()
+					if self.root:GetNetworkOwner() ~= nil or self.root:GetNetworkOwnershipAuto() then
+						self.root:SetNetworkOwner(nil)
+					end
+				end)
+				pcall(self.groundFix, self)
+			end
 			if not ok then
 				warn("[Monster] " .. tostring(err))
 				self.waypoints = {}
