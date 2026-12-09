@@ -34,7 +34,8 @@ const CFG = {
   k5s2: { mod: 'set2/d5n', name: '끼인 것', budget: 352, phase: 'turn', walk: {}, chase: {}, attack: { turn: 0.06, jaw: 1 }, stride: 4.0 },
   k5s3: { mod: 'set4/f5n', name: '청음귀', budget: 352, walk: { listen: 0.6 }, chase: { listen: 1, low: 0.5 }, attack: { listen: 1, low: 1, walk: 0.5 }, stride: 2.4 },
   // 6장 메인: 무도회 / 벨보이 / 지배인, 6장 서브: 여행가방 / 반쪽 / 욕조 / 젖은 투숙객
-  k6h1: { mod: 'set2/d6n', name: '무도회', budget: 300, walk: {}, chase: {}, attack: { spin: 0.22, bow: 1 }, stride: 2.0 },
+  k6h1: { mod: 'set2/d6n', name: '무도회', budget: 300, maxBones: 480, motion: { finger: 0 }, // (허리를 두른 손 9개는 치마를 쥐고 있음 → 손가락 뼈 대신 다리 24개에 뼈를 씀)
+    walk: {}, chase: {}, attack: { spin: 0.22, bow: 1 }, stride: 2.0 },
   k6h2: { mod: 'set4/f6h', name: '벨보이', budget: 300, walk: { offer: 0, bow: 8 }, chase: { offer: 0.4, bow: 10, tilt: -8 }, attack: { bow: 30, offer: 1, tilt: 26 }, stride: 3.0 },
   k6h3: { mod: 'set1/c6h', name: '지배인', budget: 300, walk: {}, chase: { flare: 1.1 }, attack: { flare: 1.1, headRoll: 30, walk: 0.5 }, stride: 2.6 },
   k6s1: { mod: 'set1/c6n', name: '여행가방', budget: 300, phase: 'hop', walk: { open: 98, jaw: 34, tilt: -8 }, chase: { open: 105, jaw: 40, tilt: -14 }, attack: { open: 105, hop: 0.9, jaw: 40, tilt: -14 }, stride: 2.5 },
@@ -44,9 +45,10 @@ const CFG = {
   // 7장 메인: 복도 끝 그 애 / 걸상 / 저요, 7장 서브: 인체모형 / 판서 / 풍금
   k7h1: { mod: 'set4/f7h', name: '복도 끝 그 애', budget: 300, walk: { tilt: 46 }, chase: { tilt: 38, jaw: 14, hairLen: 1.1 }, attack: { walk: 0.3, tilt: 38, jaw: 14, hairLen: 1.1, headYaw: -24 }, stride: 2.6 },
   k7h2: { mod: 'set1/c7h', name: '걸상', budget: 300, walk: {}, chase: { jaw: 42 }, attack: { walk: 0.7, jaw: 42 }, stride: 3.0 },
-  k7h3: { mod: 'set1/c7n', name: '저요', budget: 300, phase: 'roll', walk: { jaw: 46 }, chase: { jaw: 46 }, attack: { jaw: 60 }, stride: 3.0 },
+  k7h3: { mod: 'set1/c7n', name: '저요', budget: 300,  phase: 'roll', walk: { jaw: 46 }, chase: { jaw: 46 }, attack: { jaw: 60 }, stride: 3.0 },
   k7s1: { mod: 'set3/e7h', name: '인체모형', budget: 300, walk: { panel: 0.1 }, chase: { jaw: 48 }, attack: { walk: 0.6, jaw: 48, panel: 0.5 }, stride: 3.0 },
-  k7s2: { mod: 'set2/d7h', name: '판서', budget: 300, walk: {}, chase: { jaw: 8 }, attack: { walk: 0.6, raise: 1, jaw: 46 }, stride: 3.2 },
+  k7s2: { mod: 'set2/d7h', name: '판서', budget: 300, attackSeq: [-.15, .1, .25, .35, .45, .55, .65, .75, .88, 1], // (긴 손가락을 휘둘러 올림 → 장면을 촘촘히)
+    walk: {}, chase: { jaw: 8 }, attack: { walk: 0.6, raise: 1, jaw: 46 }, stride: 3.2 },
   k7s3: { mod: 'set3/e7n', name: '풍금', budget: 300, walk: { sing: 0.1 }, chase: { sing: 0.7, gape: 0.6 }, attack: { sing: 0.7, walk: 0.4, gape: 1.15 }, stride: 2.6 },
   k7h4: { mod: 'set1/c8h', name: '술래', budget: 300, walk: {}, chase: { peek: 0.42, nod: -4 }, attack: { walk: 0.6, peek: 0.42, nod: -4 }, stride: 3.0 }, // (8장 디자인을 7장 학교 메인으로)
   // 8장 메인: 토끼 / 토끼 선생님 / 미끄럼틀, 8장 서브: 누더기 / 흔들말 / 모빌 / 큰 인형

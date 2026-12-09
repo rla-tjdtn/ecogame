@@ -1,26 +1,17 @@
-// 시안4 7장 인간형 — 복도 끝 그 애: 교복 차림의 여학생. 목이 옆으로 꺾여 머리가 어깨에 얹혀 있고, 긴 생머리가 옆으로 곧게 늘어진다.
+// 시안4 7장 인간형 — 복도 끝 그 애: 교복 차림의 여학생. 다리 없이 치마 아래가 비어 바닥 위를 떠다닌다. 목이 옆으로 꺾여 머리가 어깨에 얹혀 있고, 긴 생머리가 옆으로 곧게 늘어진다.
 // 너무 가만히 서 있다. 한 손에는 끈이 끊어진 책가방, 가슴의 큰 리본만 색이 남았다.
 const { V, Frame, Body } = require('./sculpt.js'), A = require('./anat.js');
 module.exports = { id: 'f7h', name: '복도 끝 그 애', kind: '인간형 · 7장 학교', H: 9.4, build(p = {}) {
   const B = new Body(), w = p.walk, S = w == null ? 0 : Math.sin(w * Math.PI * 2), I = o => new Frame(o, [1, 0, 0], [0, 1, 0], [0, 0, 1]), L = V.lerp;
   const panel = (pts, wd, t, fr = [0, .1, 1]) => { B.group({ k: .02, kg: .03 }); for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], d = V.norm(V.sub(b, a)), x = V.norm(V.cross(d, fr)); B.box(new Frame(L(a, b, .5), x, d, V.cross(x, d)), [wd, V.len(V.sub(b, a)) * .5 + .03, t], t * .8); } };
-  // ---- 다리: 가늘고 길다. 무릎을 붙이고 발끝이 살짝 안으로
-  for (const m of [-1, 1]) {
-    const st = m * S, h = [m * .3, 4.55, 0], k = [m * .25, 2.45, .1 + st * .45], an = [m * .24, .42 + Math.max(0, -st) * .2, -.08 + st * .8];
-    A.leg(B, h, k, an, .25, { m: .72, front: [-m * .06, 0, 1] });
-    // 무릎 양말: 종아리를 덮는 통 + 접힌 윗단
-    B.group({ k: .05, kg: .06, amp: .003, freq: 6 }); B.tube([L(k, an, .14), L(k, an, .35), L(k, an, .7), L(k, an, .97)], [.22, .23, .18, .16]);
-    B.tube([L(k, an, .1), L(k, an, .19)], [.24, .235]); A.rings(B, [L(k, an, .55), L(k, an, .95)], 2, .01, .014, .3, { tilt: .3 });
-    // 실내화(흰 고무 실내화)
-    const fz = V.norm([-m * .1, 0, 1]), FF = new Frame(an, V.norm(V.cross([0, 1, 0], fz)), [0, 1, 0], fz);
-    A.foot(B, FF, 1.0, {});
-    B.group({ k: .05, kg: .03 }); B.box(FF.at([0, -.34, .2]), [.2, .05, .45], .05); B.ell(FF.at([0, -.18, .32]), [.2, .14, .3]); B.box(FF.at([0, -.26, -.18]), [.18, .1, .12], .06);
-    B.ell(FF.at([0, -.1, .25]), [.17, .1, .22], { op: 1, k: .03 }); B.groove(FF.p([0, -.3, .2]), [0, 1, 0], .012, .02, .7, { wob: .02 });
-  }
+  // ---- 다리 없음: 치마 아래는 비어 있고, 바닥 위를 떠다닌다(높이는 그대로, 걸음에 맞춰 출렁인다)
+  const THI = [];
   // ---- 주름 치마(무릎 바로 위): 허리에서 퍼지는 판 주름
-  { const top = 5.25, bot = 2.9, N = 28; B.group({ k: .04, kg: .05, amp: .002, freq: 5 }); B.cone([0, top, -.02], [0, bot + .25, .0], .5, .74, { k: .1 });
+  { const top = 5.25, bot = 2.9, N = 28; B.group({ k: .04, kg: .05, amp: .002, freq: 5 }); B.cone([0, top, -.02], [0, bot + .62, .0], .5, .6, { k: .1 }); /* 속 원뿔: 둥근 끝이 치마 단 밑으로 나오지 않게 단 위에서 끝냄 */
     for (let i = 0; i < N; i++) { const a = i / N * 6.283, a2 = (i + .5) / N * 6.283, sw = S * .08 * Math.sin(a), rb = .84 + .04 * Math.sin(i * 2.3);
-      const t = [Math.sin(a) * .52, top - .05, Math.cos(a) * .48 - .02], b = [Math.sin(a + sw) * rb, bot + .03 * Math.sin(i * 3.1), Math.cos(a + sw) * rb * .9 + .02];
+      const t = [Math.sin(a) * .52, top - .05, Math.cos(a) * .48 - .02], u = [Math.sin(a + sw), Math.cos(a + sw) * .9], un = Math.hypot(u[0], u[1]), uh = [u[0] / un, u[1] / un]; let rr = rb * un; // 주름 단이 그 방향에 있는 허벅지(단 높이 단면)를 감싸도록 밖으로 밀림
+      for (const [hh, kk] of THI) { const f = Math.min(1, Math.max(0, (hh[1] - bot) / (hh[1] - kk[1]))), cx = hh[0] + (kk[0] - hh[0]) * f, cz = hh[2] + (kk[2] - hh[2]) * f, pr = cx * uh[0] + cz * uh[1], pp = Math.abs(cx * uh[1] - cz * uh[0]); if (pp < .34) rr = Math.max(rr, pr + Math.sqrt(.34 * .34 - pp * pp) + .05); }
+      const wv = w == null ? 0 : w * 6.283, b = [uh[0] * (rr + .05 * Math.sin(a * 2 - wv)), bot + .03 * Math.sin(i * 3.1) + .07 * Math.sin(a * 3 + wv), uh[1] * (rr + .05 * Math.sin(a * 2 - wv)) + .02 - (w == null ? 0 : .1)]; // (떠갈 때 단이 물결치고 뒤로 끌림)
       const d = V.norm(V.sub(b, t)), out = V.norm([Math.sin(a2), 0, Math.cos(a2)]), x0 = V.norm(V.cross(d, out)), x = V.norm(V.add(x0, V.mul(out, i % 2 ? .45 : -.45)));
       B.box(new Frame(L(t, b, .5), x, d, V.cross(x, d)), [.1 * (rb / .84), V.len(V.sub(b, t)) * .5, .026], .02, { k: .03 }); }
     for (let i = 0; i < 5; i++) B.groove([Math.sin(i * 1.3 + .4) * .8, 3.5 + i * .25, Math.cos(i * 1.3 + .4) * .7], [0, 1, 0], .01, .02, .4, { wob: .3, bow: .5 }); // 구김
@@ -87,5 +78,7 @@ module.exports = { id: 'f7h', name: '복도 끝 그 애', kind: '인간형 · 7�
     for (let i = 0; i < 7; i++) { const t = i / 6, j = Math.sin(i * 4.3); const a0 = hp([-.05 - t * .16, .36 - t * .05, .24 - t * .04]), a1 = hp([-.08 - t * .17, .2, .36]), a2 = hp([-.1 - t * .16 + j * .02, .0, .4]); const yb = 5.6 + t * .5 + Math.abs(j) * .3; R.push([a0, a1, a2, [a2[0] + .03, (a2[1] + yb) / 2, a2[2] + .05], [a2[0] + j * .04, yb, a2[2] + .04]]); }
     B.group({ k: .05, kg: .04, amp: .002, freq: 12 }); for (const q of R) B.tube(q, [.032, .036, .036, .03, .01], { per: 3 });
   }
+  // 떠다님: 다리가 있던 높이 그대로 떠 있고, 걸음 박자에 맞춰 천천히 오르내림
+  { const dy = (w == null ? 0 : .12 * Math.sin(w * 6.283)); for (const g of B.groups) for (const q of g.prims) { if (q.t === 0) { q.a = [q.a[0], q.a[1] + dy, q.a[2]]; q.b = [q.b[0], q.b[1] + dy, q.b[2]]; } else if (q.t !== 3 || true) q.a = [q.a[0], q.a[1] + dy, q.a[2]]; } }
   return B;
 } };

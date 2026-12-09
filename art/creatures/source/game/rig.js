@@ -20,7 +20,11 @@ const VOX = +(process.env.VOX || .03), TRIS = +(process.env.TRIS || 19500), SIGM
 const V = { sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul: (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len: a => Math.hypot(a[0], a[1], a[2]), cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] };
 const qaxes = q => { const [x, y, z, w] = q; return [[1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w)], [2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)], [2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)]]; };
 
-function prims(C, p) { const B = C.build(p); const out = []; B.groups.forEach((g, gi) => g.prims.forEach(pr => out.push({ ...pr, g: gi }))); return out; }
+// 관절 동작 층(motion.js): 공통 부품(손·발·팔·다리)을 자세마다 살아 있는 몸처럼 — 쉬는 자세는 그대로
+const MOTION = require('./motion.js');
+MOTION.install(['set1', 'set2', 'set3', 'set4'].map(d => { try { return require(path.join(__dirname, '..', d, 'anat.js')); } catch (e) { return null; } }));
+let MOTION_ON = true;
+function prims(C, p, ctx) { if (ctx && MOTION_ON) MOTION.begin(ctx); let B; try { B = C.build(p); } finally { MOTION.end(); } const out = []; B.groups.forEach((g, gi) => g.prims.forEach(pr => out.push({ ...pr, g: gi }))); return out; }
 // 도형의 표본 점(강체 맞춤용)
 function samples(p) {
   if (p.t === 0) return V.len(V.sub(p.b, p.a)) < 1e-4 ? [p.a] : [p.a, p.b];
@@ -152,14 +156,18 @@ function meshIdOf(id) { try { return JSON.parse(fs.readFileSync(path.join(__dirn
   for (const id of process.argv.slice(2)) {
     const c = CFG[id]; if (!c) throw new Error('no cfg ' + id);
     RIGID_TOL = c.rigidTol || .03; const SIG = c.sigma || SIGMA;
+    MOTION_ON = !process.env.NOMOTION && !(c.motion && c.motion.off); MOTION.amt = { wrist: 1, finger: 1, ankle: 1, ik: 1, body: 1, swing: 1, ...(c.motion || {}), ...JSON.parse(process.env.MAMT || '{}') };
     const C = require(path.join(SRC, c.mod + '.js')), setDir = path.join(SRC, path.dirname(c.mod));
     const m = META[path.basename(c.mod)] || {}, base = { ...(m.hero || (m.poses && m.poses[0] && m.poses[0][1]) || {}) }; const PK = c.phase || 'walk'; delete base[PK];
     const ph = (o, v) => ({ ...base, ...o, [PK]: c.phaseAmp ? (c.phaseBase || 0) + c.phaseAmp * Math.sin(v * 2 * Math.PI) : v });
     const restP = ph(c.walk, 0);
-    const P0 = prims(C, restP);
+    const P0 = prims(C, restP, { mode: 'rest', H: C.H || 8 });
     // 자세들(도형 수가 다르면 입 벌림 같은 얼굴 매개변수를 빼고 다시)
     const FACE = ['jaw', 'gape', 'mouth', 'jawDrop', 'open', 'sing', 'hug'];
-    const poseOf = p => { let q = { ...p }; for (let tries = 0; tries <= FACE.length; tries++) { const P = prims(C, q); if (P.length === P0.length) return P; const k = FACE.find(f => q[f] !== undefined && q[f] !== restP[f]); if (!k) break; q = { ...q, [k]: restP[k] }; } console.warn(id, '자세 도형 수가 달라 쉬는 자세로 대체', JSON.stringify(p)); return P0; };
+    const poseOf = (p, ctx) => { let q = { ...p }; for (let tries = 0; tries <= FACE.length; tries++) { const P = prims(C, q, ctx); if (P.length === P0.length) return P; const k = FACE.find(f => q[f] !== undefined && q[f] !== restP[f]); if (!k) break; q = { ...q, [k]: restP[k] }; }
+      // 쉬는 자세에 없는 매개변수가 섞기에서 0 으로 들어가 도형 수가 바뀐 경우(예: 머리카락 길이) → 그 값은 빼고 디자인 기본값으로
+      { const q2 = { ...q }; for (const k of Object.keys(q2)) if (restP[k] === undefined && p[k] !== undefined && (c.walk || {})[k] === undefined) { const P = prims(C, { ...q2, [k]: undefined }, ctx); if (P.length === P0.length) return P; } const q3 = { ...q2 }; for (const k of Object.keys(q3)) if (restP[k] === undefined) delete q3[k]; const P = prims(C, q3, ctx); if (P.length === P0.length) return P; }
+      console.warn(id, '자세 도형 수가 달라 쉬는 자세로 대체', JSON.stringify(p)); return P0; };
     // 메시(쉬는 자세)
     let t = Date.now();
     const Bfull = C.build(restP), gAll = Bfull.groups.slice();
@@ -170,8 +178,9 @@ function meshIdOf(id) { try { return JSON.parse(fs.readFileSync(path.join(__dirn
     // splitThin: 가는 관(손가락·머리카락 등) 그룹은 따로 'F' 메시 → 얼굴 위에 얹힌 손가락이 떨어질 때 얼굴 살이 늘어나지 않는다
     const thin = g => { const ps = g.prims.filter(p => !p.op); return ps.length > 0 && ps.every(p => p.t === 0 && Math.max(p.ra, p.rb) < .12); };
     const baseSide = g => { const p = g.prims.find(q => !q.op); return p && p.a[0] < 0 ? 'R' : 'L'; }; // (손가락은 시작점(손목 쪽)이 어느 쪽인지로 왼손·오른손)
-    const gSide = gAll.map(g => (c.split ? (c.splitThin && thin(g) ? 'F' + baseSide(g) : sideOf(g)) : 'C'));
-    const parts = (c.split ? ['C', 'L', 'R', 'FL', 'FR'] : ['C']).map(sd => ({ sd, groups: gAll.filter((_, gi) => gSide[gi] === sd) })).filter(p => p.groups.length);
+    // part: 디자인이 그룹에 단 따로 떨어진 부품 표시(예: 구르는 바퀴) → 그 부품끼리만 한 메시, 자기 부품 뼈만 따른다
+    const gSide = gAll.map(g => (g.part ? String(g.part) : c.split ? (c.splitThin && thin(g) ? 'F' + baseSide(g) : sideOf(g)) : 'C'));
+    const parts = [...new Set([...(c.split ? ['C', 'L', 'R', 'FL', 'FR'] : ['C']), ...gSide.filter(t => t[0] === 'P')])].map(sd => ({ sd, groups: gAll.filter((_, gi) => gSide[gi] === sd) })).filter(p => p.groups.length);
     const raws = parts.map(p => { Bfull.groups = p.groups; const R = surfaceNets(sdfGrid(setDir, Bfull.data(), vox)); return { sd: p.sd, R }; });
     Bfull.groups = gAll;
     const rawTotal = raws.reduce((a, r) => a + r.R.T.length, 0);
@@ -184,37 +193,44 @@ function meshIdOf(id) { try { return JSON.parse(fs.readFileSync(path.join(__dirn
     }
     console.log(id, c.name, 'vox', vox.toFixed(3), 'mesh', Pd.length, 'verts', T.length / 3, 'tris', (Date.now() - t) + 'ms');
     // 자세들의 도형(뼈 나누기·프레임에 같이 쓴다)
-    const walkP = [...Array(N_WALK)].map((_, k) => poseOf(ph(c.walk, k / N_WALK)));
-    const chaseP = [...Array(N_WALK)].map((_, k) => poseOf(ph(c.chase, k / N_WALK)));
-    const attackP = poseOf({ ...base, ...c.attack });
+    const walkP = [...Array(N_WALK)].map((_, k) => poseOf(ph(c.walk, k / N_WALK), { mode: 'walk', t: k / N_WALK }));
+    const chaseP = [...Array(N_WALK)].map((_, k) => poseOf(ph(c.chase, k / N_WALK), { mode: 'chase', t: k / N_WALK }));
+    const attackP = poseOf({ ...base, ...c.attack }, { mode: 'attack', a: 1 });
     // 대기(8장, 반복): 쉬는 자세 ↔ 덮침 자세 사이를 조금(idleAmp, 기본 12%) 숨 쉬듯 오간다
     // 덮침 연속 동작(5장): 살짝 반대로 젖혔다(예비 동작) → 덮침 자세까지. 게임은 덮침 비율로 이 장면들을 차례로 지나간다(되돌아올 때는 거꾸로)
     const lerpP = (a, b, t) => { const o = { ...a }; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const va = a[k], vb = b[k]; if (typeof va === 'number' || typeof vb === 'number') { const x = typeof va === 'number' ? va : 0, y = typeof vb === 'number' ? vb : 0; o[k] = x + (y - x) * t; } else o[k] = t >= .5 ? (vb ?? va) : (va ?? vb); } return o; };
-    const attackFull = { ...base, ...c.attack }, IA = c.idleAmp ?? .12, SEQ = c.attackSeq || [-.15, .25, .6, .9, 1];
-    const idleP = [...Array(N_WALK)].map((_, k) => poseOf(lerpP(restP, attackFull, IA * (.5 - .5 * Math.cos(2 * Math.PI * k / N_WALK)))));
-    const attackSeqP = SEQ.map(t => poseOf(lerpP(restP, attackFull, t)));
+    const attackFull = { ...base, ...c.attack }, IA = c.idleAmp ?? .12, SEQ = c.attackSeq || [-.15, .1, .3, .5, .68, .84, 1]; // (7장: 예비 → 덮침 끝. 손 쥐기·몸 쏠림이 장면 사이에 튀지 않을 만큼 촘촘히)
+    const idleP = [...Array(N_WALK)].map((_, k) => { const b = .5 - .5 * Math.cos(2 * Math.PI * k / N_WALK); return poseOf(lerpP(restP, attackFull, IA * b), { mode: 'idle', b }); });
+    const attackSeqP = SEQ.map(t => poseOf(lerpP(restP, attackFull, t), { mode: 'attack', a: t }));
     // 뼈
     t = Date.now();
-    const bones = planBones(P0, [...walkP.filter((_, k) => k % 2 === 1), ...chaseP.filter((_, k) => k % 2 === 0), attackP, attackSeqP[0], idleP[4]]);
+    const bones = planBones(P0, [...walkP.filter((_, k) => k % 2 === 1), ...chaseP.filter((_, k) => k % 2 === 0), attackP, ...attackSeqP.filter((_, k) => k < attackSeqP.length - 1), idleP[4]]);
     let adj = adjacency(P0, bones);
-    // 뼈가 너무 많으면(로블록스 메시 한 개에 안전한 수) 작은 뼈를 맞닿은 뼈 중 가장 함께 움직이는 것에 합친다
-    const MAXB = c.maxBones || 240;
+    // 뼈가 너무 많으면(로블록스 메시 한 개에 안전한 수) 이웃 뼈와 가장 같이 움직이는(따로 놀아도 티가 덜 나는) 뼈부터 합친다
+    // (예전엔 작은 뼈부터 합쳐서 손가락 마디가 먼저 사라졌다 — 이제는 움직임 차이가 작은 곳(몸통 덩어리 등)이 먼저 합쳐진다)
+    const MAXB = c.maxBones || 300; const B_RAW = bones.length;
     if (bones.length > MAXB) {
-      const Ps = [...walkP.filter((_, k) => k % 2 === 1), ...chaseP.filter((_, k) => k % 2 === 0), attackP, attackSeqP[0], idleP[4]];
+      const Ps = [...walkP.filter((_, k) => k % 2 === 1), ...chaseP.filter((_, k) => k % 2 === 0), attackP, ...attackSeqP.filter((_, k) => k < attackSeqP.length - 1), idleP[4]];
       const alive = bones.map(() => true); let n = bones.length;
-      const order = bones.map((b, i) => i).sort((a, b) => bones[a].size - bones[b].size);
-      for (const bi of order) {
-        if (n <= MAXB) break; if (!alive[bi]) continue;
-        let best = -1, be = 1e9;
-        for (const oi of adj[bi]) { if (!alive[oi]) continue; const e = Math.max(...bones[bi].idx.map(k => rigidErr(P0, Ps, bones[oi].idx, k))); if (e < be) { be = e; best = oi; } }
-        if (best < 0) continue;
-        bones[best].idx.push(...bones[bi].idx); bones[best].size = Math.max(bones[best].size, bones[bi].size); alive[bi] = false; n--;
-        for (const x of adj[bi]) if (x !== best) { adj[best].add(x); adj[x].add(best); adj[x].delete(bi); }
+      const bestOf = bi => { let best = -1, be = 1e9; for (const oi of adj[bi]) { if (!alive[oi]) continue; const e = Math.max(...bones[bi].idx.map(k => rigidErr(P0, Ps, bones[oi].idx, k))); if (e < be) { be = e; best = oi; } } return [best, be]; };
+      while (n > MAXB) {
+        const cand = []; for (let bi = 0; bi < bones.length; bi++) if (alive[bi]) { const [best, be] = bestOf(bi); if (best >= 0) cand.push([be, bi]); }
+        if (!cand.length) break;
+        cand.sort((x, y) => x[0] - y[0]);
+        const quota = Math.max(1, Math.min(n - MAXB, Math.ceil((n - MAXB) * .5))), used = new Set(); let done = 0;
+        for (const [, bi] of cand) {
+          if (done >= quota) break; if (!alive[bi] || used.has(bi)) continue;
+          const [best] = bestOf(bi); if (best < 0 || used.has(best)) continue;
+          bones[best].idx.push(...bones[bi].idx); bones[best].size = Math.max(bones[best].size, bones[bi].size); alive[bi] = false; n--; done++; used.add(best);
+          for (const x of adj[bi]) if (x !== best) { adj[best].add(x); adj[x].add(best); adj[x].delete(bi); }
+        }
+        if (!done) break;
       }
       const keep = bones.map((b, i) => i).filter(i => alive[i]); const nb = keep.map(i => bones[i]); bones.length = 0; bones.push(...nb);
       adj = adjacency(P0, bones);
     }
-    console.log(id, 'bones', bones.length, (Date.now() - t) + 'ms');
+    console.log(id, 'bones', bones.length, '(before merge ' + B_RAW + ')', (Date.now() - t) + 'ms');
+    if (process.env.BONEDBG) { const b = bones[+process.env.BONEDBG - 1]; console.log('BONEDBG', JSON.stringify(b.idx.map(k => ({ k, t: P0[k].t, g: P0[k].g, ex: P0[k].ex, a: P0[k].a.map(x => +x.toFixed(2)), att: attackSeqP.map(P => P[k].a.map(x => +x.toFixed(2)).join(',')) })))); }
     bones.forEach((b, i) => { const pts = b.idx.flatMap(k => samples(P0[k])); b.c0 = pts.reduce((s, p) => V.add(s, V.mul(p, 1 / pts.length)), [0, 0, 0]); b.name = 'B' + (i + 1); });
     // 웨이트
     t = Date.now();
@@ -231,7 +247,7 @@ function meshIdOf(id) { try { return JSON.parse(fs.readFileSync(path.join(__dirn
       }
       // 가장 가까운 뼈 + 그 뼈와 맞닿은 뼈들만(떨어진 다리·팔끼리는 섞지 않는다)
       const vs = Vside[v]; // (갈라 만든 메시: 왼쪽 메시 정점은 오른쪽 뼈를 따라가지 않는다)
-      const okB = bi => { const bs = gSide[bones[bi].g]; if (vs[0] === 'F') return bs === vs || bs === vs[1]; if (bs[0] === 'F') return false; return vs === 'C' || bs === vs || bs === 'C'; };
+      const okB = bi => { const bs = gSide[bones[bi].g]; if (vs[0] === 'P' || bs[0] === 'P') return bs === vs; if (vs[0] === 'F') return bs === vs || bs === vs[1]; if (bs[0] === 'F') return false; return vs === 'C' || bs === vs || bs === 'C'; };
       const all = [...bd.entries()].filter(([bi]) => okB(bi)).sort((a, b) => a[1] - b[1]);
       const top = all.length ? all.filter(([bi], n) => n === 0 || adj[all[0][0]].has(bi)).slice(0, 4) : [];
       if (!top.length) { J[v * 4] = 1; W[v * 4] = 1; continue; }
@@ -254,6 +270,10 @@ function meshIdOf(id) { try { return JSON.parse(fs.readFileSync(path.join(__dirn
           const y = G(o); let best = 9; for (const p of live2) { const d = dist(p, y); if (d >= -.2 && Math.abs(d) < best) best = Math.abs(d); } errs.push(best); if (best > .12) per.push([PP === attackP ? "attack" : PP === chaseP[2] ? "chase" : "walk", v, Pd[v].map(x => x.toFixed(2)).join(","), J.slice(v * 4, v * 4 + 4).join("/"), Array.from(W.slice(v * 4, v * 4 + 4), x => x.toFixed(2)).join("/"), best.toFixed(2)]);
         }
       }
+      // 이어짐 검사: 뼈마다 이웃 장면 사이 회전(걷기·추격은 마지막 → 첫 장까지 고리로, 덮침은 차례로). 너무 크게 튀면 경고(관절 튐·뒤집힘)
+      { const ang = (p, q) => 2 * Math.acos(Math.min(1, Math.abs(p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3]))) * 180 / Math.PI; let jmax = 0, jw = '';
+        for (const [nm, L, loop] of [['walk', walk, 1], ['chase', chase, 1], ['idle', idle, 1], ['attackSeq', attackSeq, 0]]) for (let i = 0; i < L.length - (loop ? 0 : 1); i++) { const A2 = L[i], B2 = L[(i + 1) % L.length]; for (let b = 0; b < A2.length; b++) { const d = ang(A2[b], B2[b]); if (d > jmax) { jmax = d; jw = nm + ' ' + i + ' B' + (b + 1); } } }
+        console.log(id, 'jump max', jmax.toFixed(1) + '°', jw, jmax > 50 ? 'WARN' : 'ok'); }
       if (process.env.QADBG) console.log(per.slice(0, 25).map(x => x.join(" ")).join(String.fromCharCode(10)), per.length);
       errs.sort((x, y) => x - y);
       const p90 = errs[Math.floor(errs.length * .9)], p99 = errs[Math.floor(errs.length * .99)];
