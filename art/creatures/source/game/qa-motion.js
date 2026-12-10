@@ -10,6 +10,8 @@ const POP = +(process.env.POP || .18), POPA = +(process.env.POPA || .35), STR = 
 const SPIN = new Set(['k5s2', 'k4s1', 'k6s1']); // 디자인 걸음이 통째로 움직임(끼인 것: 옆구르기, 바퀴: 구름, 여행가방: 뜀 — 움직임 끈 기준도 25%)
 const qrot = (q, r) => { const u = [q[0], q[1], q[2]], c = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; const t2 = c(u, r).map(x => x * 2); const t3 = c(u, t2); return [r[0] + t2[0] * q[3] + t3[0], r[1] + t2[1] * q[3] + t3[1], r[2] + t2[2] * q[3] + t3[2]]; };
 const ids = process.argv.slice(2).length ? process.argv.slice(2) : fs.readdirSync(OUT).filter(f => /^k\d+[hs]\d+b?_anim\.json$/.test(f)).map(f => f.replace('_anim.json', ''));
+// 괴물별 기준(특징 부위가 크게 움직이는 괴물): motion/<id>.js 의 module.exports.qa = { pop, popA, why } — 기준(특징 동작 끔, motion-run.js BASE=1)과 비교해 정한다
+const QA = new Proxy({}, { get: (_, id) => { try { return require(path.join(__dirname, 'motion', id + '.js')).qa; } catch (e) { return undefined; } } });
 let bad = 0;
 for (const id of ids) {
   const D = JSON.parse(fs.readFileSync(path.join(OUT, id + '_anim.json'), 'utf8'));
@@ -28,12 +30,13 @@ for (const id of ids) {
     for (let n = 0; n < vs.length; n++) { const d = Math.hypot(A[n][0] - B[n][0], A[n][1] - B[n][1], A[n][2] - B[n][2]) / H, at = nm + ' ' + i + '→' + ((i + 1) % L.length) + ' v' + vs[n]; if (nm === 'attackSeq') { if (d > popA) { popA = d; popAAt = at; } } else if (d > pop) { pop = d; popAt = at; } }
   }
   // 늘어남: 삼각형 변 길이 비(모든 장면)
-  let str = 0, strAt = ''; const T = D.T;
+  let str = 0, strAt = '', strV = -1; const T = D.T;
   const all = [...D.walk.map((F, i) => ['walk', i, F]), ...D.chase.map((F, i) => ['chase', i, F]), ['attack', 0, D.attack], ...(D.attackSeq || []).map((F, i) => ['attackSeq', i, F]), ...(D.idle || []).map((F, i) => ['idle', i, F])];
   const tri = []; for (let t = 0; t < T.length; t += 3 * 7) tri.push([T[t], T[t + 1], T[t + 2]]);
   const rest = tri.map(([a, b, c]) => { const pa = P(a), pb = P(b), pc = P(c), L = (x, y) => Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); return [L(pa, pb), L(pb, pc), L(pc, pa)]; });
-  for (const [nm, i, F] of all) for (let n = 0; n < tri.length; n++) { const [a, b, c] = tri[n], pa = skin(F, a), pb = skin(F, b), pc = skin(F, c), L = (x, y) => Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); const e = [L(pa, pb), L(pb, pc), L(pc, pa)]; for (let k = 0; k < 3; k++) { if (rest[n][k] < H * .004) continue; const r = e[k] / rest[n][k]; if (r > str) { str = r; strAt = nm + ' ' + i; } } }
-  const ok = pop <= POP && popA <= POPA; if (!ok) bad++; // (늘어남은 참고용: 디자인 덮침 자세의 막·살 늘어남이 원래 크다 — 움직임을 끈 기준과 비교해서 본다)
+  for (const [nm, i, F] of all) for (let n = 0; n < tri.length; n++) { const [a, b, c] = tri[n], pa = skin(F, a), pb = skin(F, b), pc = skin(F, c), L = (x, y) => Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); const e = [L(pa, pb), L(pb, pc), L(pc, pa)]; for (let k = 0; k < 3; k++) { if (rest[n][k] < H * .004) continue; const r = e[k] / rest[n][k]; if (r > str) { str = r; strAt = nm + ' ' + i; strV = [a, b, c][k]; } } }
+  if (process.env.STRDBG) console.log(id, 'stretch at vertex', strV, P(strV).map(x => x.toFixed(2)).join(','), 'bones', D.J.slice(strV * 4, strV * 4 + 4).join('/'));
+  const q = QA[id.replace(/base$/, '')] || {}, ok = pop <= (q.pop ?? POP) && popA <= (q.popA ?? POPA); if (!ok) bad++; // (늘어남은 참고용: 디자인 덮침 자세의 막·살 늘어남이 원래 크다 — 움직임을 끈 기준과 비교해서 본다)
   console.log(id.padEnd(6), 'pop', (pop * 100).toFixed(1).padStart(5) + '%H', popAt.padEnd(22), 'atk', (popA * 100).toFixed(1).padStart(5) + '%H', 'stretch', str.toFixed(2).padStart(5) + 'x', strAt.padEnd(12), ok ? 'ok' : 'WARN');
 }
 console.log(bad ? `WARN ${bad}` : 'ALL OK');

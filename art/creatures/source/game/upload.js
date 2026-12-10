@@ -36,6 +36,10 @@ async function upload(id) {
       const lf = path.join(LUAD, id + '.luau');
       if (fs.existsSync(lf)) fs.writeFileSync(lf, fs.readFileSync(lf, 'utf8').replace(/meshId = \d+,/, `meshId = ${a},`));
       console.log(id, 'asset', a);
-    } catch (e) { console.log('FAIL', e.message); }
+    } catch (e) {
+      console.log('FAIL', e.message);
+      // 제재·거부 신호(403, User is moderated, 정지 안내)면 그 자리에서 모든 업로드를 멈춘다(다시 시도하지 않는다)
+      if (/\b403\b|moderat|banned|suspend|Forbidden/i.test(e.message)) { console.log('STOP: 업로드 거부/제재 신호 — 모든 업로드 중단'); process.exit(2); }
+    }
   }
 })();

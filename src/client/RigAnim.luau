@@ -11,6 +11,7 @@ RigAnim.onStep = nil :: ((Model, Vector3, number) -> ())?
 RigAnim.stats = {} :: { [string]: { frames: number, steps: number, bones: number, err: string?, chaseMax: number? } }
 
 -- 지금 음파에 드러나 있는가(Main 이 Reveal.active 로 채운다). 보이지 않는 동안에는 걸음 박자만 세고 뼈는 움직이지 않는다
+RigAnim.culledFrames = 0 -- (측정) 화면 밖이라 뼈를 안 움직인 횟수
 RigAnim.visible = nil :: ((Model) -> boolean)?
 
 type Body = {
@@ -23,11 +24,21 @@ type Body = {
 	phase: number,
 	moveW: number,
 	tick: number?,
+	radius: number,
+	culled: boolean,
 	chaseW: number,
 	attackW: number,
 	idleT: number,
 	idleRate: number,
 	stat: { frames: number, steps: number, bones: number, err: string?, chaseMax: number? },
+	look: { { ks: { number }, pivot: Vector3 } }?,
+	lookSet: { [number]: boolean }?,
+	lookM: { [number]: CFrame },
+	lookYaw: number,
+	lookPitch: number,
+	lookW: number,
+	notice: number, -- 추격이 막 시작됐다: 1 → 0(멈칫 웅크렸다 달려드는 짧은 강조)
+	wasChase: boolean,
 }
 local bodies: { [Model]: Body } = {}
 
@@ -50,12 +61,21 @@ local function toCF(f: { number }?): CFrame
 	end
 	return CFrame.new(f[5], f[6], f[7], f[1] / l, f[2] / l, f[3] / l, f[4] / l)
 end
-local function compile(id: string, R: any): Compiled
+-- slice = true: 한 프레임에 SLICE 초 넘게 쓰지 않고 다음 프레임으로 넘긴다(미리 데우기 RigAnim.prewarm 이 쓴다)
+local SLICE = 0.002
+local function compile(id: string, R: any, slice: boolean?): Compiled
 	local c = compiled[id]
 	if c then
 		return c
 	end
 	local nb = #R.bones
+	local t0 = os.clock()
+	local function pause()
+		if slice and os.clock() - t0 > SLICE then
+			task.wait()
+			t0 = os.clock()
+		end
+	end
 	local function conv(frames: { any }): { { CFrame } }
 		local out = {}
 		for i, fr in frames do
@@ -64,6 +84,7 @@ local function compile(id: string, R: any): Compiled
 				row[k] = toCF(fr[k])
 			end
 			out[i] = row
+			pause()
 		end
 		return out
 	end
@@ -98,10 +119,52 @@ local function compile(id: string, R: any): Compiled
 			end
 		end
 		table.insert(if moves then live else static, k)
+		if k % 16 == 0 then
+			pause()
+		end
+	end
+	if compiled[id] then
+		return compiled[id] -- (나눠 만드는 사이 다른 곳에서 먼저 만들었다)
 	end
 	c = { walk = walk, chase = chase, attack = attack, idle = idle, attackSeq = attackSeq, live = live, static = static }
 	compiled[id] = c
 	return c
+end
+
+-- 미리 데우기: 괴물이 장에 생기면(아직 멀어도) 그 디자인의 리그 데이터 require + CFrame 변환을 대기열에서 한 종씩, 프레임당 2ms 씩 해 둔다.
+-- (예전에는 괴물이 처음 170 스터드 안에 들어오는 프레임에 이 일이 한꺼번에 일어나 한 프레임이 90~170ms 걸렸다)
+local warmQueue: { string } = {}
+local warmSeen: { [string]: boolean } = {}
+local warming = false
+function RigAnim.prewarm(id: string)
+	if warmSeen[id] or compiled[id] then
+		return
+	end
+	warmSeen[id] = true
+	table.insert(warmQueue, id)
+	if warming then
+		return
+	end
+	warming = true
+	-- (defer: 부른 프레임 처리(괴물 애니메이션 루프) 안에서 큰 모듈을 require 하지 않게 — 그 프레임 끝에 한 종씩)
+	task.defer(function()
+		while #warmQueue > 0 do
+			local wid = table.remove(warmQueue, 1) :: string
+			if not compiled[wid] then
+				local okR, R = pcall(rigData, wid) -- (큰 모듈 require: 한 프레임에 한 종만)
+				task.wait()
+				if okR and R then
+					pcall(compile, wid, R, true)
+				end
+				task.wait()
+			end
+		end
+		warming = false
+	end)
+end
+-- 아직 데우는 중인가(그동안 몸 만들기를 미룬다: 같은 일을 한 프레임에 다시 하지 않게)
+function RigAnim.warming(id: string): boolean
+	return warmSeen[id] == true and compiled[id] == nil
 end
 
 RigAnim.why = {} :: { [string]: string } -- (테스트) 몸 만들기 실패 이유
@@ -110,6 +173,10 @@ local function build(model: Model): Body?
 	local id = model:GetAttribute("Creature")
 	if not root or typeof(id) ~= "string" then
 		return nil
+	end
+	if RigAnim.warming(id) then
+		RigAnim.why[id] = "warming"
+		return nil -- (미리 데우는 중: 끝나면 만든다)
 	end
 	local R = rigData(id)
 	if not R then
@@ -149,6 +216,37 @@ local function build(model: Model): Body?
 			bone.Transform = C.walk[1][k]
 		end
 	end
+	-- 시선 추적 머리(rig.js 의 look): 머리 뼈 번호 + 머리 중심(뼈 부모 공간)
+	local looks, lookSet = nil, nil
+	if R.look then
+		looks, lookSet = {}, {}
+		for _, h in R.look do
+			local ks = {}
+			for _, k in h.bones do
+				if bones[k] then
+					table.insert(ks, k)
+					lookSet[k] = true
+				end
+			end
+			if #ks > 0 then
+				-- (모델 크기를 바꿨으면 실제 뼈 자리/데이터 뼈 자리 비율만큼 머리 중심도)
+				local rb = R.bones[ks[1]]
+				local rest = Vector3.new(rb[1], rb[2], rb[3])
+				local sc = if rest:Dot(rest) > 1e-4 then bones[ks[1]].CFrame.Position:Dot(rest) / rest:Dot(rest) else 1
+				table.insert(looks, { ks = ks, pivot = Vector3.new(h.pivot[1], h.pivot[2], h.pivot[3]) * sc })
+			end
+		end
+		if #looks == 0 then
+			looks, lookSet = nil, nil
+		end
+	end
+	-- (기준 자세: 움직이지 않는 머리 뼈는 이 값, 움직이는 뼈는 매 프레임 새 자세로 바뀐다 → 돌림이 쌓이지 않는다)
+	local lookM = {}
+	if lookSet then
+		for k in lookSet do
+			lookM[k] = C.walk[1][k]
+		end
+	end
 	return {
 		C = C,
 		model = model,
@@ -157,12 +255,29 @@ local function build(model: Model): Body?
 		bones = bones,
 		hip = (model:GetAttribute("Hip") :: number?) or 2,
 		phase = math.random(),
+		tick = math.random(0, 5),
+		radius = (function()
+			local bb = R.bounds
+			if type(bb) ~= "table" then
+				return 6
+			end
+			return Vector3.new(bb[4] - bb[1], bb[5] - bb[2], bb[6] - bb[3]).Magnitude / 2
+		end)(),
+		culled = false,
 		moveW = 0,
 		chaseW = 0,
 		attackW = 0,
 		idleT = math.random(),
 		idleRate = 1 / (3.0 + math.random() * 1.2), -- (대기 한 번 들썩이는 데 3~4.2초, 마리마다 조금 다르게)
 		stat = RigAnim.stats[id],
+		look = looks,
+		lookSet = lookSet,
+		lookM = lookM,
+		lookYaw = 0,
+		lookPitch = 0,
+		lookW = 0,
+		notice = 0,
+		wasChase = false,
 	}
 end
 
@@ -170,6 +285,64 @@ local function approach(cur: number, target: number, rate: number, dt: number): 
 	return cur + (target - cur) * (1 - math.exp(-rate * dt))
 end
 
+
+-- 시선: 머리 뼈들을 머리 중심(지금 자세로 움직인 자리)을 축으로 대상 쪽으로 돌린다. 좌우 ±55°, 위아래 ±22°, 부드럽게 따라간다
+local UP = Vector3.yAxis
+local MAXYAW, MAXPITCH = math.rad(55), math.rad(22)
+local function applyLook(b: Body, target: Vector3?, w: number, rate: number, dt: number)
+	local looks = b.look :: { { ks: { number }, pivot: Vector3 } }
+	local bones, M = b.bones, b.lookM
+	b.lookW = approach(b.lookW, if target then w else 0, rate * 0.6, dt)
+	local first = bones[looks[1].ks[1]]
+	local parent = first and first.Parent
+	if not parent then
+		return
+	end
+	local pw: CFrame = if parent:IsA("Bone") then (parent :: Bone).WorldCFrame elseif parent:IsA("BasePart") then (parent :: BasePart).CFrame else b.root.CFrame
+	local yaw, pitch = 0, 0
+	local fL = pw:VectorToObjectSpace(b.root.CFrame.LookVector)
+	fL = Vector3.new(fL.X, 0, fL.Z)
+	if target then
+		local h = looks[1]
+		local b0 = bones[h.ks[1]]
+		local m0 = M[h.ks[1]]
+		local pA = (b0.CFrame * m0):PointToWorldSpace(b0.CFrame:PointToObjectSpace(h.pivot))
+		local d = pw:PointToObjectSpace(target) - pA
+		local dH = Vector3.new(d.X, 0, d.Z)
+		if fL.Magnitude > 1e-3 and dH.Magnitude > 1e-3 then
+			local hl = dH.Magnitude
+			local f1 = fL.Unit
+			dH = dH.Unit
+			fL = f1
+			yaw = math.clamp(math.atan2(fL:Cross(dH).Y, fL:Dot(dH)), -MAXYAW, MAXYAW)
+			pitch = math.clamp(math.atan2(d.Y, hl) * 0.6, -MAXPITCH, MAXPITCH)
+		end
+	end
+	b.lookYaw = approach(b.lookYaw, yaw, rate, dt)
+	b.lookPitch = approach(b.lookPitch, pitch, rate, dt)
+	local lw = b.lookW
+	if lw < 0.01 then
+		for _, h in looks do
+			for _, k in h.ks do
+				bones[k].Transform = M[k]
+			end
+		end
+		return
+	end
+	local fwd = CFrame.fromAxisAngle(UP, b.lookYaw * lw):VectorToWorldSpace(if fL.Magnitude > 1e-3 then fL.Unit else Vector3.zAxis)
+	local side = Vector3.new(fwd.X, 0, fwd.Z):Cross(UP)
+	local rot = CFrame.fromAxisAngle(if side.Magnitude > 1e-3 then side.Unit else Vector3.xAxis, b.lookPitch * lw) * CFrame.fromAxisAngle(UP, b.lookYaw * lw)
+	for _, h in looks do
+		local b0 = bones[h.ks[1]]
+		local pA = (b0.CFrame * M[h.ks[1]]):PointToWorldSpace(b0.CFrame:PointToObjectSpace(h.pivot))
+		local Rp = CFrame.new(pA) * rot * CFrame.new(-pA)
+		for _, k in h.ks do
+			local bone = bones[k]
+			local m = M[k]
+			bone.Transform = bone.CFrame:Inverse() * Rp * bone.CFrame * m
+		end
+	end
+end
 
 local function update(b: Body, dt: number)
 	local R = b.R
@@ -186,7 +359,15 @@ local function update(b: Body, dt: number)
 	end
 	b.moveW = approach(b.moveW, if frozen then 0 else math.clamp(speed / 2.5, 0, 1), 8, dt)
 	b.chaseW = approach(b.chaseW, if chasing then 1 else 0, 3, dt)
-	b.attackW = approach(b.attackW, if chasing and near < 6 then 1 else 0, 6, dt)
+	-- 추격 시작: 머리가 먼저 홱 돌고, 잠깐 웅크렸다(덮침 예비 자세) 풀리며 달려든다(0.7초)
+	if chasing and not b.wasChase then
+		b.notice = 1
+	end
+	b.wasChase = chasing
+	b.notice = math.max(0, b.notice - dt / 0.7)
+	local nz = b.notice
+	local crouch = if nz > 0 then math.clamp((1 - nz) / 0.25, 0, 1) * math.clamp(nz / 0.45, 0, 1) * 0.55 else 0
+	b.attackW = approach(b.attackW, if chasing and near < 6 then 1 else crouch, 6, dt)
 	b.stat.chaseMax = math.max(b.stat.chaseMax or 0, b.chaseW)
 	local before = b.phase
 	if not frozen then
@@ -210,9 +391,34 @@ local function update(b: Body, dt: number)
 	if every == 0 then
 		return
 	end
-	b.tick = ((b.tick or 0) + 1) % every
-	if b.tick ~= 0 then
-		return
+	-- 카메라 시야(+몸 크기 여유) 밖이면 뼈를 움직이지 않는다(걸음 박자·섞기 비율은 위에서 이미 이어 간다).
+	-- 다시 시야에 들어오는 프레임에는 간격과 상관없이 바로 지금 자세로 맞춘다 → 튀지 않는다
+	if cam and dist > b.radius + 2 then
+		local rel = cam.CFrame:PointToObjectSpace(b.root.Position)
+		local z = -rel.Z
+		local r = b.radius * 1.3 + 1
+		local off = z < -r
+		if not off then
+			local vs = cam.ViewportSize
+			local tv = math.tan(math.rad(cam.FieldOfView) / 2)
+			local th = tv * (if vs.Y > 0 then vs.X / vs.Y else 16 / 9)
+			local zz = math.max(z, 0)
+			off = math.abs(rel.X) > zz * th + r or math.abs(rel.Y) > zz * tv + r
+		end
+		if off then
+			b.culled = true
+			RigAnim.culledFrames += 1
+			return
+		end
+	end
+	if b.culled then
+		b.culled = false
+		b.tick = 0
+	else
+		b.tick = ((b.tick or 0) + 1) % every
+		if b.tick ~= 0 then
+			return
+		end
 	end
 	local n = #R.walk
 	local f = b.phase * n
@@ -224,8 +430,10 @@ local function update(b: Body, dt: number)
 	local E = 0.01
 	local useW, useC = cw < 1 - E, cw > E
 	local still = mw < 1 - E
+	local moving = mw > E
 	-- 엔진의 CFrame:Lerp 로 섞는다(Lua 숫자 섞기보다 훨씬 싸다). 움직이는 뼈(live)만
 	local Cc = b.C
+	local lookSet = b.lookSet
 	local WC, CC, WS, CS, AT = Cc.walk, Cc.chase, Cc.walk[1], Cc.chase[1], Cc.attack
 	local W0, W1, C0, C1 = WC[i0], WC[i1], CC[i0], CC[i1]
 	local bones = b.bones
@@ -249,17 +457,20 @@ local function update(b: Body, dt: number)
 		local bone = bones[k]
 		if bone then
 			local m: CFrame
-			if useW and useC then
-				m = W0[k]:Lerp(W1[k], t):Lerp(C0[k]:Lerp(C1[k], t), cw)
-			elseif useC then
-				m = C0[k]:Lerp(C1[k], t)
-			else
-				m = W0[k]:Lerp(W1[k], t)
+			if moving then
+				if useW and useC then
+					m = W0[k]:Lerp(W1[k], t):Lerp(C0[k]:Lerp(C1[k], t), cw)
+				elseif useC then
+					m = C0[k]:Lerp(C1[k], t)
+				else
+					m = W0[k]:Lerp(W1[k], t)
+				end
 			end
 			if still then
 				local stand = if ID then ID[j0][k]:Lerp(ID[j1][k], tI) else WS[k]
 				local s0 = if useW and useC then stand:Lerp(CS[k], cw) elseif useC then CS[k] else stand
-				m = s0:Lerp(m, mw)
+				-- (거의 서 있으면 걷기 자세는 섞어도 보이지 않는다: 계산하지 않는다)
+				m = if moving then s0:Lerp(m, mw) else s0
 			end
 			if useA then
 				if AS then
@@ -269,7 +480,26 @@ local function update(b: Body, dt: number)
 				end
 			end
 			bone.Transform = m
+			if lookSet and lookSet[k] then
+				b.lookM[k] = m
+			end
 		end
+	end
+	if b.look and dist < 70 then
+		-- 쫓을 때(또는 바로 가까이): 그 사람 쪽 / 소리를 들었으면(4초) 그 자리 쪽
+		local target: Vector3? = nil
+		local w, rate = 0, 6
+		if hrp and (chasing or near < 18) and not frozen then
+			target, w = hrp.Position + Vector3.new(0, 1.5, 0), if chasing then 1 else 0.7
+			rate = if b.notice > 0 then 16 else 7
+		else
+			local heard = b.model:GetAttribute("Heard")
+			local focus = b.model:GetAttribute("Focus")
+			if typeof(focus) == "Vector3" and typeof(heard) == "number" and os.clock() - heard < 4 then
+				target, w, rate = focus, 0.8, 5
+			end
+		end
+		applyLook(b, target, w * (1 - 0.6 * b.attackW), rate, dt * every)
 	end
 	b.stat.frames += 1
 end

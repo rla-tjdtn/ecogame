@@ -38,6 +38,9 @@ for (const id of process.argv.slice(2)) {
   const r = call('open_cloud_invoke', { method: 'POST', endpoint: '/assets/v1/assets', scopes: ['asset:read', 'asset:write'],
     body: JSON.stringify({ request: { assetType: 'Model', displayName: `Echophobia ${id} ${CFG[id] ? CFG[id].name : ''}`.slice(0, 50), description: 'Echophobia chapter creature (skinned line mesh, no textures)', creationContext: { creator: { userId: USER_ID } } } }),
     files: [{ name: 'fileContent', path: file }] });
+  // 제재·거부 신호가 보이면 그 자리에서 모든 업로드를 멈춘다(다시 시도하지 않는다)
+  const STOP = /\b403\b|is moderated|banned|suspended|"Rejected"|Forbidden/i;
+  if (STOP.test(r)) { console.log('STOP', id, r.slice(0, 400)); process.exit(2); }
   const m = r.match(/operations\/([\w-]+)/) || r.match(/"operationId"\s*:\s*"([\w-]+)"/);
   if (!m) { console.log('FAIL', id, r.slice(0, 400)); continue; }
   let asset = null;
@@ -45,13 +48,16 @@ for (const id of process.argv.slice(2)) {
     sleep(4);
     const g = call('open_cloud_invoke', { method: 'GET', endpoint: '/assets/v1/operations/' + m[1], scopes: ['asset:read'] });
     const a = g.match(/"assetId"\s*:\s*"?(\d+)/);
+    if (STOP.test(g) && !a) { console.log('STOP', id, g.slice(0, 400)); process.exit(2); }
     if (a) asset = a[1];
     else if (/"done"\s*:\s*true/.test(g)) { console.log('FAIL', id, 'done without asset', g.slice(0, 400)); break; }
   }
   if (!asset) { console.log('FAIL', id, 'no asset id'); continue; }
   ids[id] = Number(asset);
   fs.writeFileSync(IDS_FILE, JSON.stringify(ids, null, 1) + '\n');
-  const lf = path.join(LUAD, id + '.luau');
-  if (fs.existsSync(lf)) fs.writeFileSync(lf, fs.readFileSync(lf, 'utf8').replace(/meshId = \d+,/, `meshId = ${asset},`));
+  // 새로 만든 리그(out/rigs/<id>.luau, rig.js)가 있으면 그것을 이 메시 번호와 함께 게임 쪽(CreatureRigs)으로 옮긴다
+  const lf = path.join(LUAD, id + '.luau'), staged = path.join(__dirname, 'out', 'rigs', id + '.luau');
+  const src = fs.existsSync(staged) ? staged : lf;
+  if (fs.existsSync(src)) { fs.writeFileSync(lf, fs.readFileSync(src, 'utf8').replace(/meshId = \d+,/, `meshId = ${asset},`)); if (src === staged) fs.renameSync(staged, staged + '.uploaded'); }
   console.log(id, 'asset', asset);
 }

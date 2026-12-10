@@ -123,6 +123,11 @@ RunService.RenderStepped:Connect(function(dt)
 		if model:IsA("Model") and model.Parent and model:GetAttribute("Rig") == 4 then
 			-- 시안 챕터 괴물: 3D 뼈 메시가 있으면 뼈를 움직이고, 아직 메시가 없으면 시안 그림(8방향 × 9자세)
 			local root4 = model.PrimaryPart
+			-- (멀어도) 그 디자인 리그 데이터를 미리 데운다: 처음 가까이 올 때 한 프레임에 몰리지 않게
+			local cid = model:GetAttribute("Creature")
+			if typeof(cid) == "string" then
+				RigAnim.prewarm(cid)
+			end
 			if root4 and (root4.Position - camPos).Magnitude > CreatureAnim.range then
 				-- (아주 멀다: 뼈·그림 둘 다 건너뛴다. 걸음 소리도 들리지 않는 거리)
 			elseif RigAnim.has(model) then
