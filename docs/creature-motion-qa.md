@@ -148,3 +148,11 @@
 - 시험: 6장 40/0, 9장 40/0 (음소거). 나머지 장은 바뀐 괴물 없음(10-2 결과 그대로).
 - 확인 방법 추가: 덮침 장면별 면 뒤집힘 검사(삼각형 법선이 쉬는 자세와 반대로 된 것)로 흰 면 위치를 찾음.
 - 안 쓰게 된 업로드 추가(보관 권장): k9s4 124361692082120·126445002130113, k6s3 77964549785876, k6s1 이전 메시.
+
+## 11. 다른 PC 에서 이어 하기
+- 저장소에 없는 것: `art/creatures/source/game/out/`(2.9GB, 다시 만들 수 있음)·`node_modules/`. 새 PC 에서는 `art/creatures/source/game` 에서 `npm install` 후
+  `node rig.js <id>` → `DOT=.012 node lines3d.js <id>`(처음엔 **REUSE 없이** — 선 그림 캐시가 out/ 에 없다) → `node animview.js <id>` 순서로 다시 만든다.
+- 크롬으로 그릴 때: bash 에서 `export BROWSER="C:/Program Files/Google/Chrome/Application/chrome.exe"`.
+- 검사 도구(이번에 추가): `qa-motion.js`(튐), `qa-tears.js`(찢어짐), `qa-flips.js`(흰 면 = 뒤집힌 삼각형), `qa-blob.js`(미리보기 흰 덩어리 점수), `pngs2gif.js`(동작 gif).
+- 업로드: `node upload-studio.js <id>` — SonarMaze Studio 를 열고 MCP 권한(에셋)을 켜야 한다. 올리기 전 미리보기로 규정 확인, 텍스처 이미지는 올리지 않는다.
+- Studio 반영: `node tools/studio-sync.js <바뀐 파일들…>` — **파일 목록을 꼭 넘긴다**(인자 없으면 아무것도 안 함). 시험: `CREATURE=n node tools/studio-test.js creature`(음소거).
