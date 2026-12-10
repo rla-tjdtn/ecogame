@@ -31,7 +31,7 @@ module.exports = (B, U) => {
   U.breathe([18], U.center(18), m === 'chase' ? .06 : .04);
   // 5) 팔: 오른팔은 늦게 따라 흔들고(타원) 손가락 꼼지락, 왼팔은 쇠사슬째 앞뒤로(바닥 쪽 사슬은 그대로)
   const sR = U.root(65), sL = U.root(57);
-  if (m === 'attack') { U.rot(R(65, 72), sR, [1, 0, 0], a < 0 ? 8 * (-a / .15) : -24 * U.smooth(a / .5)); U.rot(R(57, 64), sL, [1, 0, 0], a < 0 ? 10 * (-a / .15) : -20 * U.smooth(a / .5)); }
+  if (m === 'attack') { U.rot(R(65, 72), sR, [1, 0, 0], a < 0 ? 8 * (-a / .15) : -24 * U.smooth(a / .5)); const aL = a < 0 ? 10 * (-a / .15) : -20 * U.smooth(a / .5); U.rot(R(57, 64), sL, [1, 0, 0], aL); U.bend([73], sL, [1, 0, 0], p => aL * U.clamp((p[1] - .3) / 2.65, 0, 1)); } // (쥔 사슬: 손 높이(2.95)에선 손과 같이, 바닥 쪽은 그대로 — 안 그러면 손과 사슬 윗고리 사이가 늘어남)
   else {
     U.orbit(R(65, 72), sR, [1, 0, 0], [0, 0, 1], m === 'chase' ? 18 : m === 'walk' ? 14 : 6, { lag: .18, reach: 3.5, off: .5, ratio: .5 });
     if (m === 'chase') U.rot(R(65, 72), sR, [1, 0, 0], -12);

@@ -38,7 +38,7 @@ const CFG = {
     walk: {}, chase: {}, attack: { spin: 0.22, bow: 1 }, stride: 2.0 },
   k6h2: { mod: 'set4/f6h', name: '벨보이', budget: 300, walk: { offer: 0, bow: 8 }, chase: { offer: 0.4, bow: 10, tilt: -8 }, attack: { bow: 30, offer: 1, tilt: 26 }, stride: 3.0 },
   k6h3: { mod: 'set1/c6h', name: '지배인', budget: 300, walk: {}, chase: { flare: 1.1 }, attack: { flare: 1.1, headRoll: 30, walk: 0.5 }, stride: 2.6 },
-  k6s1: { mod: 'set1/c6n', name: '여행가방', budget: 300, phase: 'hop', walk: { open: 98, jaw: 34, tilt: -8 }, chase: { open: 105, jaw: 40, tilt: -14 }, attack: { open: 105, hop: 0.9, jaw: 40, tilt: -14 }, stride: 2.5 },
+  k6s1: { mod: 'set1/c6n', name: '여행가방', budget: 300, phase: 'hop', walk: { open: 98, jaw: 34, tilt: -8 }, chase: { open: 105, jaw: 40, tilt: -14 }, attack: { open: 105, hop: 0.9, jaw: 40, tilt: -14 }, stride: 2.5, partOf: { P1: [32, 33, 34, 35, 36, 37, 38, 39], P2: [40, 41, 42, 43, 44, 45, 46, 47] } }, // (무릎이 가방 옆면에 닿아 붙어 뛸 때 찢김 → 다리 둘을 따로)
   k6s2: { mod: 'set2/d6h', name: '반쪽', budget: 300, walk: {}, chase: { gap: 1.2, lag: 0.7 }, attack: { gap: 1.2, lag: 0.7, walk: 0.6 }, stride: 3.2 },
   k6s3: { mod: 'set3/e6n', name: '욕조', budget: 300, walk: { rise: 0.6 }, chase: { rise: 1 }, attack: { rise: 1, walk: 0.35, jaw: 56 }, stride: 2.6, side: { C: [2] }, partOf: { P1: [41,42,43,44,45,46,47,48], P2: [49,50,51,52,53,54,55,56], P3: [57,58,59,60,61,62,63,64], P4: [65,66,67,68,69,70,71,72] } }, // (물에서 솟은 손 넷은 물면과 따로: 손이 움직일 때 물면이 찢어지지 않게)
   k6s4: { mod: 'set4/f6n', name: '젖은 투숙객', budget: 300, walk: {}, chase: { lift: 0.5 }, attack: { walk: 0.6, hump: 1.4, jaw: 30 }, stride: 2.4 },

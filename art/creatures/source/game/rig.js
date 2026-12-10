@@ -336,6 +336,7 @@ function meshIdOf(id) { try { return JSON.parse(fs.readFileSync(path.join(__dirn
     Pd.forEach((p, i) => PG.set(G(p), i * 3)); Nd.forEach((n, i) => NG.set(G(n), i * 3));
     // 감기 방향: x·z 를 뒤집어도(회전) 방향은 그대로
     const TT = new Uint32Array(T);
+    if (process.env.BONEG) for (const n of process.env.BONEG.split(',').map(Number)) console.log('BONEG', n, 'group', bones[n - 1] && bones[n - 1].g, gSide[bones[n - 1].g]);
     const gb = bones.map(b => ({ name: b.name, c: G(b.c0).map(x => Math.round(x * 1e3) / 1e3), ...(gSide[b.g] && gSide[b.g][0] === 'P' ? { part: gSide[b.g] } : {}) })); // (part: 따로 떨어진 부품 뼈 — lines3d 얼굴 메시가 그 뼈를 따라가지 않게)
     writeGLB(path.join(OUTD, id + '.glb'), { P: PG, N: NG, J, W, T: TT }, gb);
     fs.writeFileSync(path.join(OUTD, id + '_anim.json'), JSON.stringify({ bones: gb, walk, chase, attack, idle, attackSeq, P: Array.from(PG, x => +x.toFixed(3)), N: Array.from(NG, x => +x.toFixed(2)), T: Array.from(TT), J: Array.from(J), W: Array.from(W, x => +x.toFixed(3)) }));

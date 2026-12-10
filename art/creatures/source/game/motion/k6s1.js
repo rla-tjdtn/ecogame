@@ -31,7 +31,11 @@ module.exports = (B, U) => {
   U.breathe([8, 18, 19], U.center(8), m === 'chase' ? .07 : .05);
   // 6) 가방 몸: 바닥 쪽에서 좌우로 기우뚱·비틀(다리·짚은 팔은 그대로)
   const body = [...R(0, 31), 56], bp = [0, .9, -.1];
-  U.rot(body, bp, [0, 0, 1], m === 'attack' ? 0 : (m === 'chase' ? 6 * U.irr(.25, 2) : (m === 'idle' ? 4 : 8) * U.wave(.25)));
-  U.rot(body, bp, [0, 1, 0], m === 'attack' ? 0 : (m === 'chase' ? 6 * U.irr(0, 4) : 7 * U.wave(0)));
-  U.rot(body, bp, [1, 0, 0], m === 'attack' ? (a < 0 ? -8 * (-a / .15) : -8 + 22 * U.smooth(a / .5)) : m === 'chase' ? 7 + 3 * U.irr(.4, 1) : 4 * U.wave(.2, 2));
+  //   다리·짚은 팔의 뿌리(가방 몸에 박힌 곳)는 몸 기울기를 같이 받고, 뿌리에서 멀어질수록(무릎·팔꿈치 쪽) 덜 받는다
+  //   (안 그러면 몸만 기울 때 허벅지 뿌리와 가방 밑이 찢어져 흰 조각이 보인다)
+  const limbs = R(32, 55), roots = [32, 40, 48].map(i => U.root(i)), lw = p => 1 - U.smooth(Math.min(...roots.map(r => U.dist(p, r))) / .9);
+  const bodyRot = (ax, d) => { U.rot(body, bp, ax, d); if (d) U.bend(limbs, bp, ax, p => d * lw(p)); };
+  bodyRot([0, 0, 1], m === 'attack' ? 0 : (m === 'chase' ? 6 * U.irr(.25, 2) : (m === 'idle' ? 4 : 8) * U.wave(.25)));
+  bodyRot([0, 1, 0], m === 'attack' ? 0 : (m === 'chase' ? 6 * U.irr(0, 4) : 7 * U.wave(0)));
+  bodyRot([1, 0, 0], m === 'attack' ? (a < 0 ? -8 * (-a / .15) : -8 + 22 * U.smooth(a / .5)) : m === 'chase' ? 7 + 3 * U.irr(.4, 1) : 4 * U.wave(.2, 2));
 };

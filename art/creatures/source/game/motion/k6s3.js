@@ -35,8 +35,13 @@ module.exports = (B, U) => {
   // 7) 욕조 통째: 걷는 손 위에서 물 출렁이듯 기우뚱(걷는 손 73-104 는 그대로)
   const tub = [...R(0, 72), ...R(105, 108)], pv = [0, 2.2, 0];
   const pitch = m === 'attack' ? (a < 0 ? -7 * (-a / .15) : -7 + 19 * U.smooth(a / .5)) : m === 'chase' ? 9 + 3 * U.irr(.25, 2) : m === 'idle' ? 3 * U.hold(.3, 2) : 5 * U.wave(.25, 2);
-  U.rot(tub, pv, [1, 0, 0], pitch);
-  U.rot(tub, pv, [0, 0, 1], m === 'attack' ? 0 : (m === 'chase' ? 7 * U.irr(0, 4) : (m === 'idle' ? 3 : 6) * U.wave(0)));
-  U.rot(tub, pv, [0, 1, 0], m === 'attack' ? 0 : (m === 'chase' ? 6 * U.irr(.5, 1) : 5 * U.wave(.5)));
-  U.move(tub, [0, m === 'attack' ? 0 : -.12 * g * (.5 + .5 * U.wave(.25, 2)), 0]);
+  //   걷는 손 넷의 윗부분(팔 뿌리)은 욕조 밑에 박혀 있다 → 욕조 기울기를 높이에 따라 나눠 받는다(뿌리 높이 2.2 = 욕조와 같이, 바닥 0.6 아래 = 그대로).
+  //   (안 그러면 욕조만 기울 때 팔 뿌리와 욕조 밑이 접혀 흰 면이 보인다)
+  const walkers = R(73, 104), ww = p => U.smooth((p[1] - .6) / 1.6);
+  const roll = m === 'attack' ? 0 : (m === 'chase' ? 7 * U.irr(0, 4) : (m === 'idle' ? 3 : 6) * U.wave(0)), yawT = m === 'attack' ? 0 : (m === 'chase' ? 6 * U.irr(.5, 1) : 5 * U.wave(.5)), dy = m === 'attack' ? 0 : -.12 * g * (.5 + .5 * U.wave(.25, 2));
+  U.rot(tub, pv, [1, 0, 0], pitch); U.bend(walkers, pv, [1, 0, 0], p => pitch * ww(p));
+  U.rot(tub, pv, [0, 0, 1], roll); U.bend(walkers, pv, [0, 0, 1], p => roll * ww(p));
+  U.rot(tub, pv, [0, 1, 0], yawT); U.bend(walkers, pv, [0, 1, 0], p => yawT * ww(p));
+  U.move(tub, [0, dy, 0]);
+  if (dy) for (const gi of walkers) for (const p of (B.groups[gi] ? B.groups[gi].prims : [])) { const same = p.b === p.a, na = U.add(p.a, [0, dy * ww(p.a), 0]); if (p.t === 0) p.b = same ? na : U.add(p.b, [0, dy * ww(p.b), 0]); p.a = na; }
 };
