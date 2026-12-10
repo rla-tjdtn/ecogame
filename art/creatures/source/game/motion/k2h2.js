@@ -9,13 +9,13 @@ module.exports = (B, U) => {
   const pre = a < 0 ? -a / .15 : 0, hit = a > 0 ? U.smooth(a / .45) : 0, ch = m === 'chase';
   // 1) 쥔 얼굴: 머리카락 끝(주먹)에서 진자 — 두 축으로 타원
   const held = R(134, 150), fist = [1.41, 4.0, 1.25];
-  if (m === 'attack') U.rot(held, fist, [1, 0, 0], 20 * pre - 40 * hit);
+  if (m === 'attack') U.rot(held, fist, [1, 0, 0], 12 * pre - 18 * hit); /* (쥔 얼굴이 배 선반을 뚫고 늘어나지 않게 작게) */
   else U.orbit(held, fist, [1, 0, 0], [0, 0, 1], ch ? 40 : m === 'walk' ? 30 : 18, { lag: .2, reach: 1.5, off: .3, ratio: .75 });
   // 2) 손가락 꼼지락(왼손 다섯 마디)
   for (let i = 0; i < 4; i++) { const f = 121 + i; U.rot([f], U.root(f), [0, 0, 1], (m === 'attack' ? -25 * hit : 0) + 12 * U.twitch(i + 1) + (ch ? 14 * U.wave(i * .15, 2) : 0)); }
   // 3) 팔: 왼팔은 걷기에 흔들고 추격 땐 앞으로 뻗어 움켜쥠, 오른팔(얼굴 쥔)은 늦게 흔들며 얼굴을 휘두름
   const shL = [-1.25, 7.9, -.05], shR = [1.25, 7.9, -.05], armL = R(118, 125), armR = R(126, 150);
-  if (m === 'attack') { U.rot(armL, shL, [1, 0, 0], 15 * pre - 65 * hit); U.rot(armR, shR, [1, 0, 0], 10 * pre - 45 * hit); U.rot(armL, shL, [0, 0, 1], -10 * hit); U.rot(armR, shR, [0, 0, 1], 10 * hit); }
+  if (m === 'attack') { U.rot(armL, shL, [1, 0, 0], 12 * pre - 42 * hit); U.rot(armR, shR, [1, 0, 0], 8 * pre - 30 * hit); U.rot(armL, shL, [0, 0, 1], -4 * hit); U.rot(armR, shR, [0, 0, 1], 4 * hit); /* (겨드랑이가 찢어지지 않게) */ }
   else {
     U.rot(armL, shL, [1, 0, 0], (ch ? -42 + 12 * U.irr(.1, 1) : m === 'walk' ? -16 * U.wave(.5) : -5 + 6 * U.wave(.2)));
     U.rot(armL, shL, [0, 0, 1], ch ? -8 * U.wave(.3, 2) : -5 * U.wave(.75));
@@ -49,3 +49,4 @@ module.exports = (B, U) => {
   const pitch = ch ? 15 + 4 * U.irr(0, 3) : m === 'walk' ? 4 + 4 * U.wave(0, 2) : m === 'idle' ? 4 * U.b : -10 * pre + 22 * hit;
   U.spine({ pivot: [0, 3.8, -.1], lo: 3.9, hi: 8.5, skip: R(0, 15), yaw: 10 * Math.max(g, U.idle * .4) * U.wave(0), roll: 7 * Math.max(g, U.idle * .5) * U.wave(.25) + (ch ? 4 * U.irr(.4, 5) : 0), pitch, bob: m === 'attack' ? -.25 * pre + .1 * hit : .14 * Math.max(g, .3) * U.wave(.25, 2) });
 };
+module.exports.qa = { pop: .20, popA: .30, why: '2026-12-10 장면 확인: 덮침 쥔 손·팔 각도 줄임, 팔은 몸통과 따로(partOf)라 겨드랑이 막 없음. 추격 튐 18.9% 는 숙이며 팔 뻗는 큰 동작' };

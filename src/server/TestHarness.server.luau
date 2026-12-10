@@ -2526,7 +2526,7 @@ local function creatureTest()
 		-- 음파를 쏴서 이 괴물이 드러나는지: 한 자리에서 안 되면(큰 몸·기둥에 가림) 다른 자리에서 다시(최대 3곳)
 		for try = 1, math.max(1, math.min(3, #spots)) do
 			local sp = spots[try] or (at + mm.root.CFrame.LookVector * 8)
-			place(p, sp + Vector3.new(0, 3, 0))
+			place(p, sp + Vector3.new(0, 3, 0), Vector3.new(at.X, sp.Y + 3, at.Z))
 			task.wait(0.6)
 			ask(p, "resetCooldown")
 			ask(p, "pulseAt", root(p).Position + Vector3.new(0, 1.5, 0))
@@ -2556,6 +2556,11 @@ local function creatureTest()
 		local okPath = mm:pathTo(goal :: Vector3)
 		local t1 = os.clock()
 		while os.clock() - t1 < 5 do
+			-- (카메라를 괴물 쪽으로: 시야 밖 괴물은 뼈를 계산하지 않으므로(RigAnim 시야 밖 생략) 보고 있어야 움직임을 센다)
+			local pr = root(p)
+			if pr then
+				ask(p, "lookAt", { pr.Position + Vector3.new(0, 2, 0), mm.root.Position })
+			end
 			if okPath then
 				mm:follow()
 			else
@@ -2565,9 +2570,10 @@ local function creatureTest()
 		end
 		local st = ask(p, "creature", mm.model:GetAttribute("Creature"))
 		local rv = ask(p, "revealedModel", mm.model)
+		ask(p, "lookAt", nil)
 		local ok = st ~= nil and st.frames > 10 and rv ~= nil and rv.active and rv.visible > 0
 		table.insert(results, id .. (if ok then " ok" else " FAIL"))
-		check(id .. " 3D body shown on sonar and animated", ok, string.format("frames %s bones %s visible parts %s err %s", st and st.frames or "-", st and st.bones or "-", rv and rv.visible or "-", st and st.err or "-"))
+		check(id .. " 3D body shown on sonar and animated", ok, string.format("frames %s bones %s visible parts %s err %s (skip hidden %s off %s far %s)", st and st.frames or "-", st and st.bones or "-", rv and rv.visible or "-", st and st.err or "-", st and st.hidden or "-", st and st.off or "-", st and st.far or "-"))
 		check(id .. " walks with footsteps", st ~= nil and st.steps > 0, if st then "steps " .. st.steps else "")
 		mm.hum:MoveTo(mm.root.Position)
 	end

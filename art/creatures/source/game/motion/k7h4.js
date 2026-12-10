@@ -14,7 +14,7 @@ module.exports = (B, U) => {
     const r = U.root(fi), c = U.center(fi), d = U.sub(c, r), L = Math.max(.3, U.dist(c, r) * 2), ax = U.norm([d[1] * (HC[2] - r[2]) - d[2] * (HC[1] - r[1]), d[2] * (HC[0] - r[0]) - d[0] * (HC[2] - r[2]), d[0] * (HC[1] - r[1]) - d[1] * (HC[0] - r[0])]);
     const ph = A.k * .25 + j * .12;
     let deg;
-    if (m === 'attack') deg = 8 * pre - 14 * U.smooth(a / .5) + 20 * U.smooth((a - .7) / .3); // 쫙 폈다가 움켜쥠
+    if (m === 'attack') deg = 4 * pre - 6 * U.smooth(a / .5) + 8 * U.smooth((a - .7) / .3); // (새장 손가락이 머리에 붙어 있어 크게 벌리면 머리 살이 찢어진다 — 작게) // 쫙 폈다가 움켜쥠
     else if (m === 'chase') deg = 14 * U.wave(ph, 2) + 4 * U.twitch(fi);
     else if (m === 'idle') deg = 12 * U.wave(ph, 2) - 14 * Math.max(0, U.hold(.3 + A.k * .1, 4)) * (j === 1 || j === 2 ? 1 : .3) + 3 * U.twitch(fi);
     else deg = 10 * U.wave(ph, 2) - 10 * Math.max(0, U.wave(.6)) * (j === 1 || j === 2 ? 1 : .3);
@@ -24,13 +24,13 @@ module.exports = (B, U) => {
   for (const A of arms) {
     const sel = [...A.arm, A.palm, ...A.f];
     if (spread) {
-      if (m === 'attack') { U.rot(sel, A.sh, [1, 0, 0], 16 * pre - 40 * U.smooth(a / .5)); U.rot(sel, A.sh, [0, 1, 0], -A.s * 30 * U.smooth(a / .6)); }
+      if (m === 'attack') { U.rot(sel, A.sh, [1, 0, 0], 6 * pre - 12 * U.smooth(a / .5)); U.rot(sel, A.sh, [0, 1, 0], -A.s * 8 * U.smooth(a / .6)); }
       else { U.rot(sel, A.sh, [0, 1, 0], -A.s * (18 + 6 * U.wave(A.k * .2))); U.orbit(sel, A.sh, [1, 0, 0], [0, 0, 1], 11, { lag: .15, reach: 3, off: A.k * .27 }); }
     } else U.orbit(sel, A.sh, [1, 0, 0], [0, 0, 1], 3, { lag: .1, reach: 3, off: A.k * .27 });
   }
   // 3) 아기 머리: 세는 박자로 멈칫 끄덕 + 고개를 홱 돌림(감싼 손도 같이), 추격은 앞으로 내밀어 노려봄
   const head = spread ? R(20, 24) : [...R(20, 24), ...arms.flatMap(A => [A.palm, ...A.f])], np = [0, 6.4, -.05];
-  if (m === 'attack') U.rot(R(20, 24), np, [1, 0, 0], -12 * pre + 24 * U.smooth(a / .5));
+  if (m === 'attack') U.rot(R(20, 24), np, [1, 0, 0], -5 * pre + 10 * U.smooth(a / .5));
   else {
     const k = spread ? 1 : .55;
     U.rot(head, np, [1, 0, 0], (m === 'chase' ? 16 : 0) + k * (m === 'idle' ? 10 * U.hold(.1, 5, 2) : 7 * U.wave(.1, 2)) + 2 * U.twitch(3));

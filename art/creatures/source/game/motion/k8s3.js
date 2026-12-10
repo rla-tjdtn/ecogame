@@ -44,3 +44,4 @@ module.exports = (B, U) => {
   U.rot(body, hip, [0, 0, 1], m === 'attack' ? 0 : (m === 'chase' ? 9 : 8) * U.wave(.35));
   U.bend(body, hip, [0, 1, 0], p => (m === 'attack' ? 0 : 14 * U.wave(.2 - (hip[1] - p[1]) * .05)) * U.smooth((hip[1] - p[1]) / 4));
 };
+module.exports.qa = { pop: 0.2, popA: 0.42, why: '2026-12-10 장면 확인(대기·덮침·추격 앞/옆): 찢어짐·흰 판 없음, 흰 면 점수 낮음 — 큰 특징 동작이라 장면 사이 이동이 큼' };

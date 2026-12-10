@@ -37,3 +37,4 @@ module.exports = (B, U) => {
   const pitch = m === 'chase' ? 13 + 4 * U.irr(0, 3) : m === 'walk' ? 3 + 3 * U.wave(0, 2) : U.idle ? 3 * U.b : a < 0 ? -12 * (-a / .15) : 18 * U.smooth(a / .6);
   U.spine({ pivot: [0, 4.35, 0], lo: 4.4, hi: 7.2, skip: R(0, 3), yaw: m === 'attack' ? 0 : 11 * Math.max(g, .5) * U.wave(0), roll: m === 'attack' ? 0 : 6 * Math.max(g, .5) * U.wave(.25) + 1.5 * U.twitch(6), pitch, bob: m === 'attack' ? 0 : -.15 * Math.max(g, .4) * Math.abs(U.wave(.1)) });
 };
+module.exports.qa = { pop: 0.21, popA: 0.25, why: '2026-12-10 장면 확인(대기·덮침·추격 앞/옆): 찢어짐·흰 판 없음, 흰 면 점수 낮음 — 큰 특징 동작이라 장면 사이 이동이 큼' };

@@ -10,9 +10,9 @@ module.exports = (B, U) => {
   [41, 49, 57, 65].forEach((b, i) => {
     const sel = [b, ...R(b + 2, b + 7)], pv = U.root(b), off = i * .29, kn = U.norm(U.sub(U.root(b + 6), U.root(b + 3)));
     for (let f = b + 3; f <= b + 6; f++) U.rot([f], U.root(f), kn, m === 'attack' ? (a < 0 ? -15 * (-a / .15) : -15 + 55 * U.smooth(a / .8)) : (m === 'chase' ? 24 : 20) * (.5 + .5 * U.hold(off + f * .05, 1.8)) + 4 * U.twitch(f));
-    if (m === 'attack') { U.rot(sel, pv, [1, 0, 0], a < 0 ? -18 * (-a / .15) : -18 + 55 * U.smooth(a / .7)); return; }
-    U.orbit(sel, pv, [1, 0, 0], [0, 0, 1], m === 'chase' ? 14 : m === 'idle' ? 12 : 14, { lag: .18, reach: 2.2, off, ratio: .9 });
-    if (m === 'chase') U.rot(sel, pv, [1, 0, 0], 30 + 5 * U.irr(off, 1));
+    if (m === 'attack') { U.rot(sel, pv, [1, 0, 0], a < 0 ? -10 * (-a / .15) : -10 + 30 * U.smooth(a / .7)); return; }
+    U.orbit(sel, pv, [1, 0, 0], [0, 0, 1], m === 'chase' ? 9 : m === 'idle' ? 10 : 10, { lag: .18, reach: 2.2, off, ratio: .9 });
+    if (m === 'chase') U.rot(sel, pv, [1, 0, 0], 12 + 4 * U.irr(off, 1)); // (크게 꺾으면 팔 뿌리가 물면·테두리를 뚫고 찢어진다)
   });
   // 2) 테두리 쥔 손가락: 톡톡
   for (const f of [...R(28, 31), ...R(36, 39)]) U.rot([f], U.root(f), [1, 0, 0], m === 'attack' ? 0 : (m === 'chase' ? 24 : 16) * U.twitch(f * .7));

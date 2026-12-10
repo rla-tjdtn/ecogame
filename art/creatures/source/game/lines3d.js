@@ -110,14 +110,20 @@ for (const id of process.argv.slice(2)) {
   let dots = [...cells.values()].filter(e => e.n >= (e.face === 1 ? 2 : e.face === 2 ? +(process.env.HMINN || 3) : MINN)).map(e => { const p = [e.s[0] / e.n, e.s[1] / e.n, e.s[2] / e.n], n = norm([e.s[3], e.s[4], e.s[5]]); return { p, n, w: e.face === 1 ? 2e6 + e.n : e.face === 2 ? 1e6 + e.n : e.n, face: e.face }; });
   if (dots.length * 2 > MAXTRI) { dots.sort((a, b) => b.w - a.w); dots = dots.slice(0, Math.floor(MAXTRI / 2)); }
   // 4) 웨이트: 가장 가까운 몸 정점의 것(격자 해시)
+  //  따로 떨어진 부품(bake partOf)이 있으면: 그 부품들만의 거리장을 따로 찍어, 점이 부품 표면 위면 부품 뼈를, 아니면 몸 쪽 뼈만 따른다
+  //  (머리를 덮은 손가락 위 선이 바로 밑 머리 뼈에 붙어 손이 떨어져도 머리에 남거나, 머리 선이 손에 붙어 들리지 않게)
+  const PX = new Set(Object.values(c.partOf || {}).flat()), vIsP = i => { const j = A.J[i * 4]; return j > 0 && !!(A.bones[j - 1] && A.bones[j - 1].part); };
+  let onP = null;
+  if (PX.size) { const B3 = C.build(restP); B3.groups = B3.groups.filter((_, gi) => PX.has(gi)); const g3 = sdfGrid(setDir, B3.data(), .02);
+    onP = p => { const ix = Math.round((p[0] - g3.mn[0]) / g3.vox), iy = Math.round((p[1] - g3.mn[1]) / g3.vox), iz = Math.round((p[2] - g3.mn[2]) / g3.vox); if (ix < 0 || iy < 0 || iz < 0 || ix >= g3.nx || iy >= g3.ny || iz >= g3.nz) return false; return g3.d[(iz * g3.ny + iy) * g3.nx + ix] < .035; }; }
   const HC = .08, grid = new Map(); P.forEach((p, i) => { const key = Math.floor(p[0] / HC) + ',' + Math.floor(p[1] / HC) + ',' + Math.floor(p[2] / HC); (grid.get(key) || grid.set(key, []).get(key)).push(i); });
-  const nearest = p => { let best = -1, bd = 1e9; for (let r = 0; r < 4 && best < 0; r++) { const cx = Math.floor(p[0] / HC), cy = Math.floor(p[1] / HC), cz = Math.floor(p[2] / HC); for (let x = cx - r; x <= cx + r; x++) for (let y = cy - r; y <= cy + r; y++) for (let z = cz - r; z <= cz + r; z++) { const L = grid.get(x + ',' + y + ',' + z); if (!L) continue; for (const i of L) { const d = (P[i][0] - p[0]) ** 2 + (P[i][1] - p[1]) ** 2 + (P[i][2] - p[2]) ** 2; if (d < bd) { bd = d; best = i; } } } } return best < 0 ? 0 : best; };
+  const nearest = (p, ok, RM = 4) => { let best = -1, bd = 1e9; for (let r = 0; r < RM && best < 0; r++) { const cx = Math.floor(p[0] / HC), cy = Math.floor(p[1] / HC), cz = Math.floor(p[2] / HC); for (let x = cx - r; x <= cx + r; x++) for (let y = cy - r; y <= cy + r; y++) for (let z = cz - r; z <= cz + r; z++) { const L = grid.get(x + ',' + y + ',' + z); if (!L) continue; for (const i of L) { if (ok && !ok(i)) continue; const d = (P[i][0] - p[0]) ** 2 + (P[i][1] - p[1]) ** 2 + (P[i][2] - p[2]) ** 2; if (d < bd) { bd = d; best = i; } } } } return best < 0 ? 0 : best; };
   // 5) 점 → 표면에 붙은 작은 정사각형(삼각형 2개), 게임 좌표로
   const parts = [];
   for (let s0 = 0; s0 < dots.length; s0 += 9750) {
     const LP = [], LN = [], LJ = [], LW = [], LT = [];
     for (const d of dots.slice(s0, s0 + 9750)) {
-      const vi = nearest(d.p), nv = d.face === 1 || process.env.SDFN ? d.n : norm(G([A.N[vi * 3], A.N[vi * 3 + 1], A.N[vi * 3 + 2]])); // (몸·머리 점은 거친 몸 메시의 면 방향으로 눕혀 메시 위로 띄운다: 홈 바닥 점이 메시에 묻히거나 옆으로 서서 끊겨 보이지 않게)
+      const dP = onP ? onP(d.p) : null, vq = dP === null ? -1 : nearest(d.p, i => vIsP(i) === dP, 12), vi = vq >= 0 ? vq : nearest(d.p), nv = d.face === 1 || process.env.SDFN ? d.n : norm(G([A.N[vi * 3], A.N[vi * 3 + 1], A.N[vi * 3 + 2]])); // (몸·머리 점은 거친 몸 메시의 면 방향으로 눕혀 메시 위로 띄운다: 홈 바닥 점이 메시에 묻히거나 옆으로 서서 끊겨 보이지 않게)
       const n = nv, t1 = norm(Math.abs(n[1]) < .9 ? V.cross(n, [0, 1, 0]) : V.cross(n, [1, 0, 0])), t2 = V.cross(n, t1);
       const bur = d.face === 1 ? 0 : Math.min(.08, Math.max(0, V.dot(V.sub(P[vi], d.p), n))), c0 = V.add(d.p, V.mul(n, LIFT + bur)), base = LP.length / 3, ds = d.face === 1 ? DOT * .6 : d.face === 2 ? DOT * +(process.env.HDOT || 1) : DOT;
       for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
@@ -134,16 +140,27 @@ for (const id of process.argv.slice(2)) {
   // 7) 얼굴 고해상도: 얼굴 둘레(반지름 1.25·faceR)를 몸보다 훨씬 촘촘한 격자로 다시 뽑아 몸 메시의 그 부분을 바꿔 끼운다
   //    → 눈구멍·이빨·코·붕대 골 같은 굴곡이 메시에 그대로 있어서 흰 껍질 외곽선이 시안처럼 그 테두리를 그린다
   const RF = faceR * 1.25, fvox = Math.max(.006, RF / 70);
-  const fb = { ...b, mn: faceC.map(v => v - RF), mx: faceC.map(v => v + RF) };
+  // 얼굴 메시는 따로 떨어진 부품(bake partOf: 머리를 감싼 손가락 등)을 빼고 만든다 — 넣으면 얼굴과 손가락이 한 표면으로 녹아 붙어, 손이 떨어질 때 판·기둥으로 늘어난다
+  const PEX = new Set(Object.values(c.partOf || {}).flat()), bF = PEX.size ? (() => { const B2 = C.build(restP); B2.groups = B2.groups.filter((_, gi) => !PEX.has(gi)); return B2.data(); })() : b;
+  const fb = { ...bF, mn: faceC.map(v => v - RF), mx: faceC.map(v => v + RF) };
   const FR = surfaceNets(sdfGrid(setDir, fb, fvox));
   const inF = (p, r) => (p[0] - faceC[0]) ** 2 + (p[1] - faceC[1]) ** 2 + (p[2] - faceC[2]) ** 2 < r * r;
   const keepT = []; for (let t = 0; t < FR.T.length; t += 3) { const c3 = [0, 1, 2].map(k => (FR.P[FR.T[t] * 3 + k] + FR.P[FR.T[t + 1] * 3 + k] + FR.P[FR.T[t + 2] * 3 + k]) / 3); if (inF(c3, RF * .98)) keepT.push(FR.T[t], FR.T[t + 1], FR.T[t + 2]); }
   const [fidx] = keepT.length > 19000 * 3 ? SIMP.simplify(new Uint32Array(keepT), FR.P, 3, 19000 * 3, .004, ["LockBorder"]) : [new Uint32Array(keepT)]; // (이미 작으면 그대로)
   const fmap = new Map(), FP = [], FN = [], FT = [];
   for (const i of fidx) { if (!fmap.has(i)) { fmap.set(i, FP.length / 3); FP.push(FR.P[i * 3], FR.P[i * 3 + 1], FR.P[i * 3 + 2]); FN.push(FR.N[i * 3], FR.N[i * 3 + 1], FR.N[i * 3 + 2]); } FT.push(fmap.get(i)); }
-  const BT = []; for (let t = 0; t < A.T.length; t += 3) { const c3 = [0, 1, 2].map(k => (P[A.T[t]][k] + P[A.T[t + 1]][k] + P[A.T[t + 2]][k]) / 3); if (!inF(c3, RF * .95)) BT.push(A.T[t], A.T[t + 1], A.T[t + 2]); }
+  const isPV = v => { const j = A.J[v * 4]; return PEX.size > 0 && j > 0 && !!(A.bones[j - 1] && A.bones[j - 1].part); };
+  const BT = []; for (let t = 0; t < A.T.length; t += 3) { const c3 = [0, 1, 2].map(k => (P[A.T[t]][k] + P[A.T[t + 1]][k] + P[A.T[t + 2]][k]) / 3); if (!inF(c3, RF * .95) || isPV(A.T[t])) BT.push(A.T[t], A.T[t + 1], A.T[t + 2]); } // (따로 떨어진 부품의 몸 삼각형은 얼굴 구역 안이라도 남긴다)
   const nF = FP.length / 3, FJ = new Uint16Array(nF * 4), FWt = new Float32Array(nF * 4);
-  for (let i = 0; i < nF; i++) { const vi = nearest([FP[i * 3], FP[i * 3 + 1], FP[i * 3 + 2]]); for (let k = 0; k < 4; k++) { FJ[i * 4 + k] = A.J[vi * 4 + k]; FWt[i * 4 + k] = A.W[vi * 4 + k]; } }
+  // 얼굴 메시는 얼굴이 속한 부위의 뼈만 따른다(머리를 감싼 손 같은 따로 떨어진 부품(part P*) 뼈를 따르면 손이 벌어질 때 얼굴이 판처럼 늘어난다)
+  const bpart = b => (b > 0 && A.bones[b - 1] && A.bones[b - 1].part) || 'C', /* (J 는 1부터: 0 = 뿌리) */ vpart = i => bpart(A.J[i * 4]);
+  const fcnt = {}; for (let i = 0; i < nF; i += 7) { const v = nearest([FP[i * 3], FP[i * 3 + 1], FP[i * 3 + 2]]); if (v >= 0) fcnt[vpart(v)] = (fcnt[vpart(v)] || 0) + 1; }
+  const FK = Object.keys(fcnt).sort((a, b) => fcnt[b] - fcnt[a]), FPART = FK.find(k => k[0] !== 'P') || 'C', fok = i => vpart(i) === FPART; // (머리를 덮은 손가락이 더 많이 닿아도 몸 쪽 부위를 고른다)
+  // 가까운(0.12 안) 몸 쪽 정점이 있으면 그 웨이트를, 없으면(손가락이 덮고 있던 머리 꼭대기 등) 얼굴의 주된 뼈 하나만 따른다
+  //  (멀리 있는 엉뚱한 몸 정점(엉덩이 뼈 등)을 따르면 머리가 움직일 때 얼굴 껍질이 판·기둥으로 늘어난다)
+  const fmiss = [], bcnt = new Map(), d2 = (p, v) => (p[0] - P[v][0]) ** 2 + (p[1] - P[v][1]) ** 2 + (p[2] - P[v][2]) ** 2;
+  for (let i = 0; i < nF; i++) { const fp3 = [FP[i * 3], FP[i * 3 + 1], FP[i * 3 + 2]], vf = nearest(fp3, fok); if (vf < 0 || (PEX.size && d2(fp3, vf) > .0144)) { fmiss.push(i); continue; } for (let k = 0; k < 4; k++) { FJ[i * 4 + k] = A.J[vf * 4 + k]; FWt[i * 4 + k] = A.W[vf * 4 + k]; } bcnt.set(A.J[vf * 4], (bcnt.get(A.J[vf * 4]) || 0) + 1); }
+  { const Bd = [...bcnt].sort((x, y) => y[1] - x[1])[0]; for (const i of fmiss) { if (!Bd) { const vi = nearest([FP[i * 3], FP[i * 3 + 1], FP[i * 3 + 2]]); for (let k = 0; k < 4; k++) { FJ[i * 4 + k] = A.J[vi * 4 + k]; FWt[i * 4 + k] = A.W[vi * 4 + k]; } continue; } FJ[i * 4] = Bd[0]; FWt[i * 4] = 1; for (let k = 1; k < 4; k++) { FJ[i * 4 + k] = 0; FWt[i * 4 + k] = 0; } } if (fmiss.length) console.log(id, 'face verts pinned to main bone', fmiss.length); }
   const Gp = arr => { const o = new Float32Array(arr.length); for (let i = 0; i < arr.length; i += 3) { o[i] = -arr[i]; o[i + 1] = arr[i + 1]; o[i + 2] = -arr[i + 2]; } return o; };
   const faceGame = { P: Gp(FP), N: Gp(FN), T: new Uint32Array(FT) };
   bodyM.T = new Uint32Array(BT);

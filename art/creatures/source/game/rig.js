@@ -197,7 +197,12 @@ function meshIdOf(id) { try { return JSON.parse(fs.readFileSync(path.join(__dirn
     const thin = g => { const ps = g.prims.filter(p => !p.op); return ps.length > 0 && ps.every(p => p.t === 0 && Math.max(p.ra, p.rb) < .12); };
     const baseSide = g => { const p = g.prims.find(q => !q.op); return p && p.a[0] < 0 ? 'R' : 'L'; }; // (손가락은 시작점(손목 쪽)이 어느 쪽인지로 왼손·오른손)
     // part: 디자인이 그룹에 단 따로 떨어진 부품 표시(예: 구르는 바퀴) → 그 부품끼리만 한 메시, 자기 부품 뼈만 따른다
-    const gSide = gAll.map(g => (g.part ? String(g.part) : c.split ? (c.splitThin && thin(g) ? 'F' + baseSide(g) : sideOf(g)) : 'C'));
+    // partOf(bake.js): 디자인 파일을 안 고치고 그룹 번호로 따로 떨어진 부품 표시 — { P1: [그룹 번호…] } (머리를 감싼 손이 벌어질 때 머리 살이 손 뼈에 끌려 터지지 않게)
+    if (c.partOf) for (const [t, ids] of Object.entries(c.partOf)) for (const gi of ids) if (gAll[gi]) gAll[gi].part = t;
+    // (bake CFG side: { C: [그룹 번호…] } — 자동 분류가 틀린 그룹(얇은 껍질 욕조가 '가는 오른쪽' 등)의 쪽을 직접 정한다)
+    const sideFix = {}; if (c.side) for (const [t, ids] of Object.entries(c.side)) for (const gi of ids) sideFix[gi] = t;
+    const gSide = gAll.map((g, gi) => (g.part ? String(g.part) : sideFix[gi] ? sideFix[gi] : c.split ? (c.splitThin && thin(g) ? 'F' + baseSide(g) : sideOf(g)) : 'C'));
+    if (process.env.SIDEDBG) console.log(id, 'sides', gSide.map((t, i) => i + ':' + t).join(' '));
     const parts = [...new Set([...(c.split ? ['C', 'L', 'R', 'FL', 'FR'] : ['C']), ...gSide.filter(t => t[0] === 'P')])].map(sd => ({ sd, groups: gAll.filter((_, gi) => gSide[gi] === sd) })).filter(p => p.groups.length);
     const raws = BONESONLY ? [] : parts.map(p => { Bfull.groups = p.groups; const R = surfaceNets(sdfGrid(setDir, Bfull.data(), vox)); return { sd: p.sd, R }; });
     Bfull.groups = gAll;
@@ -269,7 +274,7 @@ function meshIdOf(id) { try { return JSON.parse(fs.readFileSync(path.join(__dirn
       if (KEEP && same !== 'SAME') { console.log(id, 'KEEPBONES 실패: 뼈가 올린 메시와 다름 → 멈춤'); process.exitCode = 3; continue; } }
     // 웨이트
     t = Date.now();
-    const J = new Uint16Array(Pd.length * 4), W = new Float32Array(Pd.length * 4);
+    const J = new Uint16Array(Pd.length * 4), W = new Float32Array(Pd.length * 4); let nFall = 0; const FD = new Map();
     const boneOfPrim = new Int32Array(P0.length).fill(-1); bones.forEach((b, bi) => b.idx.forEach(k => { boneOfPrim[k] = bi; }));
     const live = P0.map((p, k) => k).filter(k => boneOfPrim[k] >= 0);
     // 도형 경계 상자(빠른 거르기)
@@ -284,17 +289,26 @@ function meshIdOf(id) { try { return JSON.parse(fs.readFileSync(path.join(__dirn
       const vs = Vside[v]; // (갈라 만든 메시: 왼쪽 메시 정점은 오른쪽 뼈를 따라가지 않는다)
       const okB = bi => { const bs = gSide[bones[bi].g]; if (vs[0] === 'P' || bs[0] === 'P') return bs === vs; if (vs[0] === 'F') return bs === vs || bs === vs[1]; if (bs[0] === 'F') return false; return vs === 'C' || bs === vs || bs === 'C'; };
       const all = [...bd.entries()].filter(([bi]) => okB(bi)).sort((a, b) => a[1] - b[1]);
+      if (process.env.DBGI && process.env.DBGI.split(',').map(Number).includes(v)) console.log('DBGV', v, vs, x.map(q => q.toFixed(2)).join(','), [...bd.entries()].sort((p, q) => p[1] - q[1]).slice(0, 8).map(([bi, d]) => 'B' + (bi + 1) + '/g' + bones[bi].g + '/' + gSide[bones[bi].g] + ':' + d.toFixed(3)).join(' '));
       const top = all.length ? all.filter(([bi], n) => n === 0 || adj[all[0][0]].has(bi)).slice(0, 4) : [];
-      if (!top.length) { J[v * 4] = 1; W[v * 4] = 1; continue; }
+      if (!top.length) { // (둘레에 쓸 수 있는 뼈가 없다(손가락에 덮인 머리 등): 뼈 1번(엉덩이)이 아니라 쓸 수 있는 뼈 중 가장 가까운 것 하나)
+        // (좌우 규칙을 풀되, 따로 떨어진 부품(P*: 머리를 감싼 손 등)은 자기 부품끼리만 — 둘레 안 가장 가까운 뼈, 없으면 뼈 1번)
+        let bb = -1, bdd = 1e9; for (const [bi, d] of bd) { const bs = gSide[bones[bi].g]; if (vs[0] === 'P' ? bs !== vs : bs[0] === 'P') continue; if (d < bdd) { bdd = d; bb = bi; } }
+        J[v * 4] = bb >= 0 ? bb + 1 : 1; W[v * 4] = 1; nFall++; if (process.env.FALLDBG) { const k = vs + ' near:' + [...bd.keys()].map(bi => gSide[bones[bi].g]).filter((t, i, A) => A.indexOf(t) === i).join('/') + ' y' + x[1].toFixed(1); FD.set(k, (FD.get(k) || 0) + 1); } continue; }
       const d0 = top[0][1]; let ws = top.map(([, d]) => Math.exp(-(d - d0) / SIG)); ws = ws.map(w => (w < .02 ? 0 : w)); const s = ws.reduce((a, b) => a + b, 0);
       top.forEach(([bi], k) => { J[v * 4 + k] = bi + 1; W[v * 4 + k] = ws[k] / s; });
     }
-    console.log(id, 'weights', (Date.now() - t) + 'ms');
+    console.log(id, 'weights', (Date.now() - t) + 'ms', 'fallback', nFall); if (process.env.FALLDBG) { console.log([...FD].sort((p, q) => q[1] - p[1]).slice(0, 25)); const bs = new Map(); bones.forEach(b => { if (!b.dead) { const t = gSide[b.g]; bs.set(t, (bs.get(t) || 0) + 1); } }); console.log('bones per side', [...bs]); }
     // 자세 프레임: 뼈마다 강체 맞춤 → (사원수, 이동) 게임 좌표. Transform = 뼈 원점 기준 회전 + (D(c) - c)
     // (한 줄 뼈의 줄 둘레 돌림용: 디자인 그룹마다 도형 64개까지)
     const gIdx = new Map(); P0.forEach((p, k) => { if (!p.op) { if (!gIdx.has(p.g)) gIdx.set(p.g, []); gIdx.get(p.g).push(k); } }); for (const [g, L] of gIdx) if (L.length > 64) gIdx.set(g, L.filter((_, i) => i % Math.ceil(L.length / 64) === 0));
     const frameOf = P => bones.map(b => { const A = b.idx.flatMap(k => samples(P0[k])), B = b.idx.flatMap(k => samples(P[k])); const gl = gIdx.get(b.g) || []; const { R: Rm, t: tv } = fit(A, B, gl.flatMap(k => samples(P0[k])), gl.flatMap(k => samples(P[k]))); const q = Gq(matToQuat(Rm)); const dc = V.sub(V.add(mat(Rm, b.c0), tv), b.c0); return [...q.map(x => Math.round(x * 1e4) / 1e4), ...G(dc).map(x => Math.round(x * 1e3) / 1e3)]; });
     const walk = walkP.map(frameOf), chase = chaseP.map(frameOf), attack = frameOf(attackP), idle = idleP.map(frameOf), attackSeq = attackSeqP.map(frameOf);
+    // (숫자 아님(NaN) 방지: 거의 안 움직이는 가는 뼈(실·줄)의 회전 맞추기가 0으로 나눠질 수 있다 → 같은 묶음 이웃 장면, 없으면 제자리. 게임은 NaN 이 하나라도 있으면 그 괴물 자세를 못 만든다)
+    { let nNaN = 0; const bad = f => !f || f.some(x => !Number.isFinite(x)), ID = [0, 0, 0, 1, 0, 0, 0];
+      const fix = L => L.forEach((F, i) => F.forEach((f, b) => { if (!bad(f)) return; nNaN++; let r = null; for (let d = 1; d < L.length && !r; d++) for (const j of [i - d, i + d]) if (j >= 0 && j < L.length && !bad(L[j][b])) { r = L[j][b].slice(); break; } F[b] = r || ID.slice(); }));
+      fix(walk); fix(chase); fix(idle); fix(attackSeq); fix([attack]);
+      if (nNaN) console.log(id, 'NaN bone frames fixed', nNaN); }
     // 자동 검사: 스킨으로 옮긴 정점이 실제 디자인 자세의 표면에 붙어 있는가(걷기 2·추격 2·덮침). 오차가 크면 경고
     {
       const qrot = (q, r) => { const u = [q[0], q[1], q[2]], t2 = V.mul(V.cross(u, r), 2); return V.add(V.add(r, V.mul(t2, q[3])), V.cross(u, t2)); };
@@ -322,7 +336,7 @@ function meshIdOf(id) { try { return JSON.parse(fs.readFileSync(path.join(__dirn
     Pd.forEach((p, i) => PG.set(G(p), i * 3)); Nd.forEach((n, i) => NG.set(G(n), i * 3));
     // 감기 방향: x·z 를 뒤집어도(회전) 방향은 그대로
     const TT = new Uint32Array(T);
-    const gb = bones.map(b => ({ name: b.name, c: G(b.c0).map(x => Math.round(x * 1e3) / 1e3) }));
+    const gb = bones.map(b => ({ name: b.name, c: G(b.c0).map(x => Math.round(x * 1e3) / 1e3), ...(gSide[b.g] && gSide[b.g][0] === 'P' ? { part: gSide[b.g] } : {}) })); // (part: 따로 떨어진 부품 뼈 — lines3d 얼굴 메시가 그 뼈를 따라가지 않게)
     writeGLB(path.join(OUTD, id + '.glb'), { P: PG, N: NG, J, W, T: TT }, gb);
     fs.writeFileSync(path.join(OUTD, id + '_anim.json'), JSON.stringify({ bones: gb, walk, chase, attack, idle, attackSeq, P: Array.from(PG, x => +x.toFixed(3)), N: Array.from(NG, x => +x.toFixed(2)), T: Array.from(TT), J: Array.from(J), W: Array.from(W, x => +x.toFixed(3)) }));
     const f7 = fr => '{ ' + fr.map(b => '{' + b.join(',') + '}').join(', ') + ' }';

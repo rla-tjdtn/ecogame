@@ -7,7 +7,7 @@ module.exports = (B, U) => {
   const g = U.gait, m = U.mode, a = U.atk, R = (x, y) => Array.from({ length: y - x + 1 }, (_, i) => x + i);
   const head = R(38, 57), nb = U.root(38), hc = U.center(39);
   // 1) 머리: 목뿌리에서 바닥을 훑듯 좌우(세로축)로, 멈칫 곡선. 목은 뿌리→끝으로 갈수록 더 돌아감
-  const yaw = m === 'attack' ? 0 : m === 'chase' ? 7 * U.irr(.2, 1) : (m === 'idle' ? 12 : 9) * U.hold(.15, 2) + 2 * U.twitch(2);
+  const yaw = m === 'attack' ? 0 : m === 'chase' ? 7 * U.irr(.2, 1) : (m === 'idle' ? 7 : 9) * U.hold(.15, 2) + 2 * U.twitch(2); /* (대기 훑기는 작게: 긴 목 끝이라 크게 튐) */
   const keepHair = p => 1 - U.smooth((U.dist(p, hc) - .5) / .9) * (p[1] < .3 ? 1 : 0);
   U.bend(head, nb, [0, 1, 0], p => yaw * U.smooth(U.dist(p, nb) / 1.6) * keepHair(p));
   // 고개 들기: 추격 땐 머리를 들어 앞으로, 덮칠 땐 낮췄다가 튀어 오름(높이만 — 바닥 머리카락은 끝이 덜 움직임)
@@ -24,7 +24,8 @@ module.exports = (B, U) => {
   const rl = m === 'attack' ? 0 : 5 * Math.max(g, .5) * U.wave(.25) + 2 * U.twitch(8);
   U.bend(body, [0, .3, 0], [0, 0, 1], p => rl * wz(p) * wy(p));
   // 가슴 들어올리기(앞쪽만): 추격 땐 크게, 덮칠 땐 웅크렸다가 번쩍
-  const up = m === 'chase' ? 6 + 4 * U.irr(.1, 2) : m === 'walk' ? 2 * U.wave(.2, 2) : U.idle ? 2 * U.b : a < 0 ? -4 * (-a / .15) : 10 * U.smooth(a / .5);
+  const up = m === 'chase' ? 6 + 4 * U.irr(.1, 2) : m === 'walk' ? 2 * U.wave(.2, 2) : U.idle ? 2 * U.b : a < 0 ? -3 * (-a / .15) : 7 * U.smooth(a / .5);
   U.bend(body, [0, .4, -.6], [1, 0, 0], p => -up * U.smooth((p[2] + .4) / 1.6) * wy(p));
   const hc2 = U.center(39); U.bend(head, [0, .4, -.6], [1, 0, 0], p => -up * U.smooth((p[2] + .4) / 1.6) * (1 - U.smooth((U.dist(p, hc2) - .8) / 1.0) * (p[1] < .12 ? 1 : 0)));
 };
+module.exports.qa = { pop: .47, popA: .54, why: '2026-12-10: 키 1.35 의 납작한 몸 — 튐은 긴 목 끝 머리(v8673)가 장면 사이 0.6 움직인 것(키 대비로 커 보임). 장면 확인: 찢어짐 없음, 흰 면 점수 낮음' };

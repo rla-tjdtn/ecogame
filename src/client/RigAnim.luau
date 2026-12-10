@@ -135,6 +135,7 @@ end
 -- (예전에는 괴물이 처음 170 스터드 안에 들어오는 프레임에 이 일이 한꺼번에 일어나 한 프레임이 90~170ms 걸렸다)
 local warmQueue: { string } = {}
 local warmSeen: { [string]: boolean } = {}
+local warmFailed: { [string]: boolean } = {}
 local warming = false
 function RigAnim.prewarm(id: string)
 	if warmSeen[id] or compiled[id] then
@@ -153,8 +154,14 @@ function RigAnim.prewarm(id: string)
 			if not compiled[wid] then
 				local okR, R = pcall(rigData, wid) -- (큰 모듈 require: 한 프레임에 한 종만)
 				task.wait()
+				local okC, errC = false, if okR then "no rig data" else tostring(R)
 				if okR and R then
-					pcall(compile, wid, R, true)
+					okC, errC = pcall(compile, wid, R, true)
+				end
+				if not okC then
+					-- (데우기 실패: 영원히 '데우는 중'으로 남지 않게(다시 데우지는 않는다) 이유를 남긴다 — 몸 만들기가 직접 시도해 오류를 알린다)
+					warmFailed[wid] = true
+					RigAnim.why[wid] = "warm failed: " .. tostring(errC)
 				end
 				task.wait()
 			end
@@ -164,7 +171,7 @@ function RigAnim.prewarm(id: string)
 end
 -- 아직 데우는 중인가(그동안 몸 만들기를 미룬다: 같은 일을 한 프레임에 다시 하지 않게)
 function RigAnim.warming(id: string): boolean
-	return warmSeen[id] == true and compiled[id] == nil
+	return warmSeen[id] == true and compiled[id] == nil and not warmFailed[id]
 end
 
 RigAnim.why = {} :: { [string]: string } -- (테스트) 몸 만들기 실패 이유
@@ -382,6 +389,7 @@ local function update(b: Body, dt: number)
 	b.idleT = (b.idleT + dt * b.idleRate) % 1
 	local vis = RigAnim.visible
 	if vis and not vis(b.model) then
+		b.stat.hidden = (b.stat.hidden or 0) + 1
 		return -- (몸이 투명하다: 걸음 소리 박자와 섞기 비율만 이어 간다 → 드러나는 순간 자세가 튀지 않는다)
 	end
 	-- 거리별 갱신 간격(멀면 뼈를 덜 자주): 15 스터드 안 매 프레임, 15 밖 2프레임, 70 밖 3프레임, 140 밖 멈춤
@@ -389,6 +397,7 @@ local function update(b: Body, dt: number)
 	local dist = if cam then (cam.CFrame.Position - b.root.Position).Magnitude else 0
 	local every = if dist > 140 then 0 elseif dist > 70 then 3 elseif dist > 15 then 2 else 1
 	if every == 0 then
+		b.stat.far = (b.stat.far or 0) + 1
 		return
 	end
 	-- 카메라 시야(+몸 크기 여유) 밖이면 뼈를 움직이지 않는다(걸음 박자·섞기 비율은 위에서 이미 이어 간다).
@@ -407,6 +416,7 @@ local function update(b: Body, dt: number)
 		end
 		if off then
 			b.culled = true
+			b.stat.off = (b.stat.off or 0) + 1
 			RigAnim.culledFrames += 1
 			return
 		end
@@ -577,7 +587,7 @@ end
 
 function RigAnim.reset()
 	for _, st in RigAnim.stats do
-		st.frames, st.steps, st.chaseMax = 0, 0, 0
+		st.frames, st.steps, st.chaseMax, st.hidden, st.far, st.off = 0, 0, 0, 0, 0, 0
 	end
 end
 

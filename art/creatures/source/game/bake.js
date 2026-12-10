@@ -12,7 +12,7 @@ const CFG = {
   k1s1: { mod: 'set2/d1n', name: '양두', budget: 320, walk: {}, chase: { up: 0.5 }, attack: { up: 1, walk: 0.3 }, stride: 2.6 },
   // 2장 메인: 갈고리 / 진열장, 2장 서브: 다섯 손가락 / 가위
   k2h1: { mod: 'set1/c2n', name: '갈고리', budget: 336, walk: {}, chase: { strike: -0.25 }, attack: { strike: 1, walk: 0.5 }, stride: 2.4 },
-  k2h2: { mod: 'set3/e2h', name: '진열장', budget: 368, walk: { awake: 0.7 }, chase: { awake: 0.7 }, attack: { awake: 0.7, walk: 0.6, headYaw: 10 }, stride: 3.0 },
+  k2h2: { mod: 'set3/e2h', name: '진열장', budget: 368, walk: { awake: 0.7 }, chase: { awake: 0.7 }, attack: { awake: 0.7, walk: 0.6, headYaw: 10 }, stride: 3.0, partOf: { P1: [118,119,120,121,122,123,124,125], P2: [126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150] } }, // (팔을 앞으로 뻗을 때 겨드랑이 막이 늘어나지 않게 팔은 몸통과 따로)
   k2s1: { mod: 'set2/d2n', name: '다섯 손가락', budget: 384, walk: {}, chase: {}, attack: { walk: 0.7 }, stride: 2.0 },
   k2s2: { mod: 'set3/e2n', name: '가위', budget: 336, walk: { open: 0.75 }, chase: { open: 1 }, attack: { open: 0.35, walk: 0.7 }, stride: 3.0 },
   // 3장 메인: 수초, 3장 서브: 아가리 / 칠성 (입 벌림 jaw 는 포즈마다 같게 — 바꾸면 얼굴 도형 순서가 바뀐다)
@@ -40,7 +40,7 @@ const CFG = {
   k6h3: { mod: 'set1/c6h', name: '지배인', budget: 300, walk: {}, chase: { flare: 1.1 }, attack: { flare: 1.1, headRoll: 30, walk: 0.5 }, stride: 2.6 },
   k6s1: { mod: 'set1/c6n', name: '여행가방', budget: 300, phase: 'hop', walk: { open: 98, jaw: 34, tilt: -8 }, chase: { open: 105, jaw: 40, tilt: -14 }, attack: { open: 105, hop: 0.9, jaw: 40, tilt: -14 }, stride: 2.5 },
   k6s2: { mod: 'set2/d6h', name: '반쪽', budget: 300, walk: {}, chase: { gap: 1.2, lag: 0.7 }, attack: { gap: 1.2, lag: 0.7, walk: 0.6 }, stride: 3.2 },
-  k6s3: { mod: 'set3/e6n', name: '욕조', budget: 300, walk: { rise: 0.6 }, chase: { rise: 1 }, attack: { rise: 1, walk: 0.35, jaw: 56 }, stride: 2.6 },
+  k6s3: { mod: 'set3/e6n', name: '욕조', budget: 300, walk: { rise: 0.6 }, chase: { rise: 1 }, attack: { rise: 1, walk: 0.35, jaw: 56 }, stride: 2.6, side: { C: [2] }, partOf: { P1: [41,42,43,44,45,46,47,48], P2: [49,50,51,52,53,54,55,56], P3: [57,58,59,60,61,62,63,64], P4: [65,66,67,68,69,70,71,72] } }, // (물에서 솟은 손 넷은 물면과 따로: 손이 움직일 때 물면이 찢어지지 않게)
   k6s4: { mod: 'set4/f6n', name: '젖은 투숙객', budget: 300, walk: {}, chase: { lift: 0.5 }, attack: { walk: 0.6, hump: 1.4, jaw: 30 }, stride: 2.4 },
   // 7장 메인: 복도 끝 그 애 / 걸상 / 저요, 7장 서브: 인체모형 / 판서 / 풍금
   k7h1: { mod: 'set4/f7h', name: '복도 끝 그 애', budget: 300, walk: { tilt: 46 }, chase: { tilt: 38, jaw: 14, hairLen: 1.1 }, attack: { walk: 0.3, tilt: 38, jaw: 14, hairLen: 1.1, headYaw: -24 }, stride: 2.6 },
@@ -50,7 +50,7 @@ const CFG = {
   k7s2: { mod: 'set2/d7h', name: '판서', budget: 300, attackSeq: [-.15, .1, .25, .35, .45, .55, .65, .75, .88, 1], // (긴 손가락을 휘둘러 올림 → 장면을 촘촘히)
     walk: {}, chase: { jaw: 8 }, attack: { walk: 0.6, raise: 1, jaw: 46 }, stride: 3.2 },
   k7s3: { mod: 'set3/e7n', name: '풍금', budget: 300, walk: { sing: 0.1 }, chase: { sing: 0.7, gape: 0.6 }, attack: { sing: 0.7, walk: 0.4, gape: 1.15 }, stride: 2.6 },
-  k7h4: { mod: 'set1/c8h', name: '술래', budget: 300, walk: {}, chase: { peek: 0.42, nod: -4 }, attack: { walk: 0.6, peek: 0.42, nod: -4 }, stride: 3.0 }, // (8장 디자인을 7장 학교 메인으로)
+  k7h4: { mod: 'set1/c8h', name: '술래', budget: 300, walk: {}, chase: { peek: 0.42, nod: -4 }, attack: { walk: 0.6, peek: 0.42, nod: -4 }, stride: 3.0, partOf: { P1: [25, 26, 27, 28, 29, 30, 31], P2: [32, 33, 34, 35, 36, 37, 38], P3: [39, 40, 41, 42, 43, 44, 45], P4: [46, 47, 48, 49, 50, 51, 52] } }, // (8장 디자인을 7장 학교 메인으로)
   // 8장 메인: 토끼 / 토끼 선생님 / 미끄럼틀, 8장 서브: 누더기 / 흔들말 / 모빌 / 큰 인형
   k8h1: { mod: 'set2/d8h', name: '토끼', budget: 300, walk: {}, chase: { ear: 1 }, attack: { walk: 0.6, hug: 1, mouth: 1 }, stride: 2.8 },
   k8h2: { mod: 'set4/f8h', name: '토끼 선생님', budget: 300, walk: {}, chase: { nod: -4, tilt: -8 }, attack: { walk: 0.6, nod: -4, tilt: -8 }, stride: 3.0 },
@@ -66,7 +66,7 @@ const CFG = {
   k9s1: { mod: 'set4/f9n', name: '차밑', budget: 300, phase: 'crawl', walk: {}, chase: { lift: 0.4 }, attack: { crawl: 0.6, jaw: 42, lift: 0.8 }, stride: 2.6 },
   k9s2: { mod: 'set2/d9n', name: '덮개', budget: 300, phase: 'open', phaseBase: 0.55, phaseAmp: 0.4, walk: { jaw: 44 }, chase: { jaw: 50 }, attack: { open: 1, jaw: 50 }, stride: 3.0 },
   k9s3: { mod: 'set1/c9n', name: '전조등', budget: 300, walk: {}, chase: {}, attack: { walk: 0.6 }, stride: 2.6 },
-  k9s4: { mod: 'set2/d9h', name: '보닛', budget: 300, walk: {}, chase: {}, attack: { walk: 0.65 }, stride: 3.0 },
+  k9s4: { mod: 'set2/d9h', name: '보닛', budget: 300, walk: {}, chase: {}, attack: { walk: 0.65 }, stride: 3.0, partOf: { P1: [57, 58, 59, 60, 61, 62, 63, 64, 73], P2: [65, 66, 67, 68, 69, 70, 71, 72] } }, // (손가락이 허벅지에 닿아 팔 흔들 때 막이 생김 → 팔(+왼손 사슬)을 따로)
   // 10장 메인: 뜬눈(3마리), 10장 서브: 잔상 / 만석 / 영사기사
   k10h1: { mod: 'set3/e10h', name: '뜬눈', budget: 300, walk: {}, chase: { tilt: 10 }, attack: { walk: 0.6, jaw: 56, nod: 12 }, stride: 3.0 },
   k10s1: { mod: 'set1/c10h', name: '잔상', budget: 300, walk: { fan: 0.25 }, chase: { fan: 1.25 }, attack: { walk: 0.7, fan: 1.25 }, stride: 3.0 },
