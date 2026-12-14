@@ -3585,6 +3585,8 @@ task.spawn(function()
 							local st = ask(p, "scareFace", cid)
 							local fc = typeof(st) == "table" and st.face
 							check(string.format("ch%d %s jumpscare = its face close-up", ch, cid), typeof(fc) == "table" and fc.ok == true and st.view3d == true, if typeof(fc) == "table" then string.format("err %.3f dist %.2f r %.2f %s", fc.err or -1, fc.dist or -1, fc.r or -1, tostring(fc.why or "")) else "no face info")
+							local rv = typeof(st) == "table" and st.reveal
+							check(string.format("ch%d %s jumpscare appears all at once", ch, cid), typeof(rv) == "table" and rv.ready == true, if typeof(rv) == "table" then string.format("ready %s wait %.2fs %s", tostring(rv.ready), rv.wait or -1, tostring(rv.why or "")) else "no reveal info")
 							task.wait(1.2)
 						end
 					end

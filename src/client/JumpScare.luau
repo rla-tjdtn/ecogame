@@ -14,6 +14,7 @@ local JumpScare = {}
 JumpScare.count = 0
 JumpScare.lastCreature = nil :: any -- (테스트) 마지막 점프스케어에 띄운 3D 시안 괴물
 JumpScare.Duration = 1.2 -- (얼굴을 알아볼 만큼)
+JumpScare.MaxWait = 1.0 -- 가림막 뒤에서 메시를 기다리는 최대(보통 미리 불러와져 2~3프레임)
 JumpScare.lastKind = "monster"
 JumpScare.lastFace = nil :: any -- (테스트) 마지막 점프스케어 얼굴 맞춤: { ok, err, dist, r }
 
@@ -21,27 +22,44 @@ local player = Players.LocalPlayer
 
 -- 미리 불러오기: 괴물 몸·흰 선·외곽선·고해상 얼굴 메시는 평소(음파로만 보임)엔 안 불러와진 채라, 점프스케어 때 처음 불러오며 한 층씩 나타났다.
 -- 괴물이 나타나는 즉시 그 메시들을 미리 불러 둔다(괴물 종류마다 한 번)
-local preloaded: { [any]: boolean } = {}
-local function preloadModel(m: Instance)
-	local id = m:GetAttribute("Creature")
-	if id == nil or preloaded[id] then
+local preloadedMesh: { [string]: boolean } = {}
+local preloadQueue: { Instance } = {}
+local preloadBusy = false
+local function queueMesh(d: Instance)
+	if not d:IsA("MeshPart") or d.MeshId == "" or preloadedMesh[d.MeshId] then
 		return
 	end
-	preloaded[id] = true
-	task.spawn(function()
-		task.wait(0.5) -- (몸이 다 붙은 뒤)
-		local list = {}
-		for _, d in m:GetDescendants() do
-			if d:IsA("MeshPart") then
-				table.insert(list, d)
-			end
-		end
-		if #list > 0 then
+	preloadedMesh[d.MeshId] = true
+	table.insert(preloadQueue, d)
+	if preloadBusy then
+		return
+	end
+	preloadBusy = true
+	task.defer(function()
+		while #preloadQueue > 0 do
+			local list = preloadQueue
+			preloadQueue = {}
 			pcall(function()
 				ContentProvider:PreloadAsync(list)
 			end)
 		end
+		preloadBusy = false
 	end)
+end
+local function creatureOf(d: Instance): boolean
+	local m = d:FindFirstAncestorOfClass("Model")
+	while m do
+		if m:GetAttribute("Creature") ~= nil then
+			return true
+		end
+		m = m:FindFirstAncestorOfClass("Model")
+	end
+	return false
+end
+local function preloadModel(m: Instance)
+	for _, d in m:GetDescendants() do
+		queueMesh(d)
+	end
 end
 for _, d in workspace:GetDescendants() do
 	if d:IsA("Model") and d:GetAttribute("Creature") ~= nil then
@@ -49,7 +67,13 @@ for _, d in workspace:GetDescendants() do
 	end
 end
 workspace.DescendantAdded:Connect(function(d)
-	if d:IsA("Model") then
+	if d:IsA("MeshPart") then
+		task.defer(function()
+			if d.Parent and creatureOf(d) then
+				queueMesh(d)
+			end
+		end)
+	elseif d:IsA("Model") then
 		if d:GetAttribute("Creature") ~= nil then
 			preloadModel(d)
 		else
@@ -60,10 +84,13 @@ workspace.DescendantAdded:Connect(function(d)
 	end
 end)
 -- 점프스케어 화면의 메시가 다 불러와졌는지
+local notReady = ""
 local function meshesReady(root: Instance): boolean
 	for _, d in root:GetDescendants() do
 		if d:IsA("MeshPart") and d.Transparency < 1 and d.MeshId ~= "" then
-			if ContentProvider:GetAssetFetchStatus(d.MeshId) ~= Enum.AssetFetchStatus.Success then
+			local st = ContentProvider:GetAssetFetchStatus(d.MeshId)
+			if st ~= Enum.AssetFetchStatus.Success then
+				notReady = d.Name .. " " .. st.Name .. " " .. d.MeshId
 				return false
 			end
 		end
@@ -84,6 +111,16 @@ back.Size = UDim2.fromScale(1, 1)
 back.BackgroundColor3 = Color3.new(0, 0, 0)
 back.BorderSizePixel = 0
 back.Parent = gui
+
+-- 가림막: 점프스케어 화면을 이 뒤에서 미리 그린다(숨긴 ViewportFrame 은 안 그려져 메시가 안 만들어지고, 보이는 순간 한 층씩 나타났다)
+local cover = Instance.new("Frame")
+cover.Name = "Cover"
+cover.Size = UDim2.fromScale(1, 1)
+cover.BackgroundColor3 = Color3.new(0, 0, 0)
+cover.BorderSizePixel = 0
+cover.ZIndex = 100
+cover.Visible = false
+cover.Parent = gui
 
 local face = Instance.new("Frame")
 face.Name = "Face"
@@ -549,6 +586,7 @@ function JumpScare.play(scream: (() -> ())?, kind: string?, sprite: Sprite?, cre
 	end
 	busy = true
 	JumpScare.count += 1
+	JumpScare.lastReveal = nil
 
 	gui.Enabled = true
 	clearCreatureView()
@@ -578,22 +616,34 @@ function JumpScare.play(scream: (() -> ())?, kind: string?, sprite: Sprite?, cre
 		draw(Faces.BONE)
 	end
 	JumpScare.lastKind = kind or "monster"
-	if scream then
-		task.spawn(scream)
-	end
 	local t0 = os.clock()
 	local view = creatureView
-	local waiting = view ~= nil and not meshesReady(view)
-	if waiting and view then
-		view.Visible = false
+	-- 3D 화면은 가림막 뒤에서 그리며 기다린다: 메시가 다 불러와진 뒤 몇 프레임 더 그려(GPU 에 다 올라간 뒤) 한 번에 걷는다
+	local waiting = view ~= nil
+	local readyFrames = 0
+	cover.Visible = waiting
+	if waiting and faceShot then
+		for _, c in faceCams do
+			c.CFrame = CFrame.lookAt(faceShot.target + faceShot.dir * faceShot.dist * 3, faceShot.target, faceShot.up)
+		end
+	end
+	if not waiting and scream then
+		task.spawn(scream)
 	end
 	local conn
 	conn = RunService.RenderStepped:Connect(function()
 		if waiting then
-			if view and (meshesReady(view) or os.clock() - t0 > 0.2) then
+			if view and meshesReady(view) then
+				readyFrames += 1
+			end
+			if readyFrames >= 3 or os.clock() - t0 > JumpScare.MaxWait then
 				waiting = false
-				view.Visible = true
+				cover.Visible = false
+				JumpScare.lastReveal = { wait = os.clock() - t0, ready = readyFrames >= 3, why = if readyFrames >= 3 then nil else notReady }
 				t0 = os.clock()
+				if scream then
+					task.spawn(scream)
+				end
 			else
 				return
 			end
@@ -620,6 +670,7 @@ function JumpScare.play(scream: (() -> ())?, kind: string?, sprite: Sprite?, cre
 		back.BackgroundColor3 = if t < 0.05 or (t > 0.25 and t < 0.29) then Color3.fromRGB(60, 60, 60) else Color3.new(0, 0, 0)
 		if t >= JumpScare.Duration then
 			conn:Disconnect()
+			cover.Visible = false
 			gui.Enabled = false
 			clearCreatureView()
 			face.Position = UDim2.fromScale(0.5, 0.5)
@@ -629,7 +680,7 @@ function JumpScare.play(scream: (() -> ())?, kind: string?, sprite: Sprite?, cre
 end
 
 function JumpScare.state()
-	return { count = JumpScare.count, showing = gui.Enabled, kind = JumpScare.lastKind, creature = JumpScare.lastCreature, view3d = creatureView ~= nil, face = JumpScare.lastFace }
+	return { count = JumpScare.count, showing = gui.Enabled, kind = JumpScare.lastKind, creature = JumpScare.lastCreature, view3d = creatureView ~= nil, face = JumpScare.lastFace, reveal = JumpScare.lastReveal }
 end
 
 return JumpScare

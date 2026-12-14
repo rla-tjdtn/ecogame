@@ -156,6 +156,8 @@ function stepsOf(D, set) {
 
 let prev = {}; try { const txt = fs.readFileSync(OUT, 'utf8'); for (const m of txt.matchAll(/^\t(\w+) = (\{.*\}),$/gm)) prev[m[1]] = m[2]; } catch (e) { }
 const rows = { ...prev };
+module.exports = { buildOf, Gp };
+if (require.main === module) {
 for (const id of ids) {
   const f = path.join(__dirname, 'out/mesh', id + '_anim.json');
   if (!fs.existsSync(f)) { console.log(id, 'no anim.json'); continue; }
@@ -175,3 +177,4 @@ ${body}
 }
 `.replace(/\n/g, '\r\n'));
 console.log('wrote', OUT, Object.keys(rows).length);
+}

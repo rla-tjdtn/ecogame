@@ -1081,6 +1081,11 @@ task.spawn(function()
 				return false
 			end
 			JumpScare.play(nil, "monster", nil, model, RigAnim.attackPose(arg :: string))
+			-- 가림막이 걷힐 때까지(한 번에 나타났는지·얼마나 기다렸는지)
+			local tw = os.clock()
+			while JumpScare.lastReveal == nil and os.clock() - tw < 1.5 do
+				task.wait()
+			end
 			return JumpScare.state()
 		elseif cmd == "scareLook" then
 			-- (화면 확인) arg = 괴물 id: 그 3D 시안 괴물 점프스케어를 소리 없이 15초 동안 띄운다
