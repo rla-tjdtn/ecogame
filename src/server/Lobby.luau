@@ -23,7 +23,7 @@ local RoundEvent = Remotes:WaitForChild("RoundEvent") :: RemoteEvent
 
 local Lobby = {}
 
-type Room = { id: number, host: Player, members: { Player }, started: boolean, friendsOnly: boolean }
+type Room = { id: number, host: Player, members: { Player }, started: boolean, friendsOnly: boolean, hard: boolean }
 local rooms: { [number]: Room } = {}
 local nextId = 0
 Lobby.rooms = rooms
@@ -36,7 +36,7 @@ local function publish()
 			table.insert(names, m.DisplayName)
 			table.insert(ids, m.UserId)
 		end
-		table.insert(list, { id = r.id, host = r.host.DisplayName, hostId = r.host.UserId, names = names, ids = ids, started = r.started, friendsOnly = r.friendsOnly, max = Config.Lobby.MaxPlayers })
+		table.insert(list, { id = r.id, host = r.host.DisplayName, hostId = r.host.UserId, names = names, ids = ids, started = r.started, friendsOnly = r.friendsOnly, hard = r.hard, max = Config.Lobby.MaxPlayers })
 	end
 	table.sort(list, function(a, b)
 		return a.id < b.id
@@ -113,6 +113,7 @@ function Lobby.startLocal(r: Room)
 	end
 	publish()
 	Round.members = members
+	ReplicatedStorage:SetAttribute("Difficulty", if r.hard then "Hard" else "Normal")
 	Round.returnToLobby = true
 	Round.stageIndex = 1
 	task.spawn(Round.loop)
@@ -123,7 +124,7 @@ local function startTeleport(r: Room)
 		local code = TeleportService:ReserveServer(game.PlaceId)
 		local options = Instance.new("TeleportOptions")
 		options.ReservedServerAccessCode = code
-		options:SetTeleportData({ room = r.id, code = code }) -- (code: 끊긴 사람이 다시 돌아오게 게임 서버가 기억한다)
+		options:SetTeleportData({ room = r.id, code = code, hard = r.hard }) -- (code: 끊긴 사람이 다시 돌아오게 게임 서버가 기억한다)
 		TeleportService:TeleportAsync(game.PlaceId, r.members, options)
 	end)
 	if not ok then
@@ -187,7 +188,7 @@ function Lobby.act(p: Player, action: any, arg: any)
 			return
 		end
 		nextId += 1
-		local r: Room = { id = nextId, host = p, members = {}, started = false, friendsOnly = false }
+		local r: Room = { id = nextId, host = p, members = {}, started = false, friendsOnly = false, hard = false }
 		rooms[r.id] = r
 		join(p, r)
 	elseif action == "join" then
@@ -205,6 +206,13 @@ function Lobby.act(p: Player, action: any, arg: any)
 			r.friendsOnly = arg == true
 			publish()
 		end
+	elseif action == "hard" then
+		-- 난이도: 하드 = 잡히면 들고 있던 물건을 그 자리에 떨어뜨린다(Config.Objective)
+		local r = roomOf(p)
+		if r and r.host == p and not r.started then
+			r.hard = arg == true
+			publish()
+		end
 	end
 end
 
@@ -220,6 +228,21 @@ function Lobby.boot()
 	local mode = if force == "Game" or force == "Lobby" then force elseif Lobby.isGameServer() then "Game" else "Lobby"
 	if mode == "Game" then
 		ReplicatedStorage:SetAttribute("Mode", "Game")
+		-- 난이도: 방에서 넘어온 사람의 텔레포트 데이터(hard). 다시 연결해 온 사람(rejoin)은 정하지 않는다
+		local function readDifficulty(p: Player)
+			local ok, jd = pcall(function()
+				return p:GetJoinData()
+			end)
+			local td = ok and jd and (jd :: any).TeleportData
+			if type(td) == "table" and td.rejoin ~= true and type(td.hard) == "boolean" and ReplicatedStorage:GetAttribute("DifficultySet") ~= true then
+				ReplicatedStorage:SetAttribute("Difficulty", if td.hard then "Hard" else "Normal")
+				ReplicatedStorage:SetAttribute("DifficultySet", true)
+			end
+		end
+		for _, p in Players:GetPlayers() do
+			readDifficulty(p)
+		end
+		Players.PlayerAdded:Connect(readDifficulty)
 		-- 끊긴 사람이 다시 켜면 이 게임으로 돌아오게: 들어온 사람마다 기록, 30초마다 갱신
 		for _, p in Players:GetPlayers() do
 			Rejoin.arrived(p)

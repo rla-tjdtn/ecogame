@@ -28,6 +28,7 @@ local Doors = require(script.Parent.Doors)
 local SoundBus = require(script.Parent.SoundBus)
 local Hiding = require(script.Parent.Hiding)
 local Search = require(script.Parent.Search)
+local Objective = require(script.Parent.Objective)
 
 local R = { test = args.Test, finished = false, checks = {}, log = {}, errors = {}, info = {} }
 local t0 = os.clock()
@@ -809,7 +810,12 @@ local function core()
 	check("key indicator shows no key", kh0 and kh0.visible and kh0.text:find("0/", 1, true) ~= nil, kh0 and kh0.text)
 	local empty = nil
 	for _, sp in spotsZ do
-		if not sp.hasKey then
+		-- (물건은 상자가 아니라 서랍·뚜껑 칸에 들어 있다: 칸이 모두 빈 상자)
+		local any = false
+		for _, c in sp.comps do
+			any = any or c.hasKey
+		end
+		if not any then
 			empty = sp
 			break
 		end
@@ -859,7 +865,62 @@ local function core()
 		place(p, ks.front + Vector3.new(0, 3, 0))
 		task.wait(0.3)
 		local r3 = Search.toggle(p, ks, ki)
-		check("searching the right one finds the key (whole team)", r3 == "key" and ReplicatedStorage:GetAttribute("HasKey") == true, r3)
+		if Objective.active() then
+			-- 목표 "모아서 꽂기": 찾은 사람이 들고, 장치에 꽂아야 출구가 열린다
+			local st = Objective.state()
+			check("searching the right one gives the item to the finder", r3 == "key" and p:GetAttribute("Carry") == 1 and ReplicatedStorage:GetAttribute("HasKey") ~= true, r3 .. " carry " .. tostring(p:GetAttribute("Carry")))
+			check("socket shown on the map after the first item", ReplicatedStorage:GetAttribute("SocketPos") ~= nil and st.tile ~= nil, st.tile and table.concat(st.tile, ","))
+			-- 일반 모드: 잡혀도 들고 있다(목숨을 잃고 다시 시작)
+			ReplicatedStorage:SetAttribute("Difficulty", "Normal")
+			p:SetAttribute("Lives", 3)
+			Round.kill(p, "test")
+			task.wait(0.2)
+			check("normal mode: item kept after losing a life", p:GetAttribute("Carry") == 1 and Objective.state().dropped == 0, tostring(p:GetAttribute("Carry")) .. " dropped " .. Objective.state().dropped)
+			waitFor(function()
+				return p:GetAttribute("Status") == "Alive"
+			end, Config.Lives.RespawnDelay + 4)
+			-- 하드 모드: 잡히면 그 자리에 떨어뜨리고, 누구나 주울 수 있다
+			ReplicatedStorage:SetAttribute("Difficulty", "Hard")
+			p:SetAttribute("Lives", 3)
+			Round.kill(p, "test")
+			task.wait(0.2)
+			check("hard mode: item dropped where caught", p:GetAttribute("Carry") == 0 and Objective.state().dropped == 1, tostring(p:GetAttribute("Carry")) .. " dropped " .. Objective.state().dropped)
+			ReplicatedStorage:SetAttribute("Difficulty", Config.Objective.DefaultDifficulty)
+			waitFor(function()
+				return p:GetAttribute("Status") == "Alive"
+			end, Config.Lives.RespawnDelay + 4)
+			p:SetAttribute("Lives", 3)
+			local folder = workspace:FindFirstChild("Stage")
+			local dropPrompt: ProximityPrompt? = nil
+			for _, d in (folder and folder:GetDescendants() or {}) do
+				if d:IsA("ProximityPrompt") and d.Enabled and d.Parent and d.Parent.Parent and string.find(d.Parent.Parent.Name, "Dropped", 1, true) then
+					dropPrompt = d
+				end
+			end
+			check("dropped item has a pick-up prompt", dropPrompt ~= nil)
+			if dropPrompt then
+				local dp = (dropPrompt.Parent :: BasePart).Position
+				place(p, dp + Vector3.new(2, 3, 0), dp)
+				task.wait(0.3)
+				Objective.pickUpModel(p, (dropPrompt.Parent :: BasePart).Parent :: Model)
+				task.wait(0.2)
+				check("picking up the dropped item", p:GetAttribute("Carry") == 1 and Objective.state().dropped == 0, tostring(p:GetAttribute("Carry")))
+			end
+			-- 장치 없이(물건 없이) 꽂기 → 안 됨, 물건 들고 꽂기 → 출구 열림
+			local front = Objective.socketFront :: Vector3
+			place(p, front + Vector3.new(0, 3, 0), (Objective.state().prompt :: any).Parent.Position)
+			task.wait(0.3)
+			local heard0 = #SoundBus.recent
+			Objective.insert(p)
+			task.wait(0.2)
+			local heard = false
+			for k = heard0 + 1, #SoundBus.recent do
+				heard = heard or SoundBus.recent[k].kind == "Insert"
+			end
+			check("inserting into the socket opens the exit (and makes noise)", ReplicatedStorage:GetAttribute("HasKey") == true and ReplicatedStorage:GetAttribute("Keys") == 1 and p:GetAttribute("Carry") == 0 and heard, tostring(ReplicatedStorage:GetAttribute("Keys")))
+		else
+			check("searching the right one finds the key (whole team)", r3 == "key" and ReplicatedStorage:GetAttribute("HasKey") == true, r3)
+		end
 		task.wait(0.4)
 		local kh1 = ask(p, "keyHud")
 		check("key indicator shows the key", kh1 and kh1.text:find("출구로", 1, true) ~= nil, kh1 and kh1.text)
@@ -1415,6 +1476,15 @@ local function lobbyTest()
 	LobbyMod.act(p2, "start")
 	task.wait(0.8)
 	check("a non-host cannot start", Round.state == "Lobby", Round.state)
+	-- 난이도: 방장이 "난이도 일반" 버튼 → 하드(방 목록에 표시), 방장이 아니면 못 바꾼다, 시작하면 게임이 하드 모드
+	LobbyMod.act(p2, "hard", true)
+	task.wait(0.4)
+	check("a non-host cannot change difficulty", LobbyMod.rooms[id] and LobbyMod.rooms[id].hard == false)
+	task.wait(0.5)
+	ask(p1, "lobbyClick", "난이도 일반")
+	check("host picks hard mode", waitFor(function()
+		return LobbyMod.rooms[id] and LobbyMod.rooms[id].hard == true and string.find(tostring(ReplicatedStorage:GetAttribute("Rooms")), '"hard":true', 1, true) ~= nil
+	end, 5) ~= nil)
 	-- 방장이 시작
 	task.wait(0.5)
 	ask(p1, "lobbyClick", "시작")
@@ -1422,6 +1492,8 @@ local function lobbyTest()
 		return Round.state == "Playing" and Round.stageIndex == 1
 	end, 20)
 	check("host presses start: stage 1 begins", started ~= nil, Round.state)
+	check("the game runs in the room's difficulty (hard)", ReplicatedStorage:GetAttribute("Difficulty") == "Hard", ReplicatedStorage:GetAttribute("Difficulty"))
+	ReplicatedStorage:SetAttribute("Difficulty", Config.Objective.DefaultDifficulty)
 	local both = waitFor(function()
 		for _, q in { p1, p2 } do
 			if q:GetAttribute("Status") ~= "Alive" or not (q.Character and q.Character:FindFirstChild("HumanoidRootPart")) then
@@ -1813,6 +1885,14 @@ local function mapNav()
 		end
 		check(string.format("stage %d: player can walk start -> every search spot (%d, 2F %d)", i, n, upperSpots), #fails == 0 and n > 0, table.concat(fails, " "))
 		check(string.format("stage %d: monster can walk exit -> every search spot", i), #mfails == 0, table.concat(mfails, " "))
+		-- 목표 장치(무작위 자리): 시작에서 걸어갈 수 있고, 장치 앞에서 출구까지도 간다
+		local front = Objective.socketFront
+		if Config.Objective.On and Config.Objective.Chapters[i] then
+			local tile = Objective.socketTile
+			local s1 = if front then routeWalkable(player, false, nil, front + Vector3.new(0, 0.5, 0)) else "none"
+			local s2 = if front then routeWalkable(player, false, front + Vector3.new(0, 0.5, 0), exitPos) else "none"
+			check(string.format("stage %d: player can walk start -> socket -> exit (socket %s)", i, if tile then table.concat(tile, ",") else "-"), s1 == "Success" and s2 == "Success", s1 .. "/" .. s2)
+		end
 		local nodes = Round.info.nodes
 		local bad, upper = {}, 0
 		for k = 1, 12 do

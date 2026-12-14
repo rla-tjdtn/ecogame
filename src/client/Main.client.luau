@@ -319,7 +319,8 @@ MobileUI.onInteract = function()
 	local pr = shownPrompt
 	if pr then
 		pr:InputHoldBegin()
-		task.delay(0.1, function()
+		-- (꾹 눌러야 하는 것(장치에 꽂기)은 그 시간만큼 누르고 있는다)
+		task.delay(pr.HoldDuration + 0.1, function()
 			pr:InputHoldEnd()
 		end)
 	end
@@ -421,6 +422,28 @@ RoundEvent.OnClientEvent:Connect(function(kind: string, data: any)
 		local who = if data.userId == player.UserId then "열쇠를 찾았다" else (data.by .. " 님이 열쇠를 찾았다")
 		local found, need = data.found or 1, data.need or 1
 		UI.hint(string.format("%s (%d/%d)", who, found, need) .. (if found >= need then " — 이제 출구가 열린다" else string.format(" — 남은 열쇠 %d개", need - found)), 5)
+	elseif kind == "ItemFound" then
+		-- 목표 "모아서 꽂기": 찾은 사람이 든다
+		local mine = data.userId == player.UserId
+		local who = if mine then (data.item .. "을(를) 찾았다") else (data.by .. " 님이 " .. data.item .. "을(를) 찾았다")
+		local rest = (data.need or 1) - (data.found or 1)
+		UI.hint(string.format("%s (%d/%d)", who, data.found or 1, data.need or 1)
+			.. (if mine then (" — " .. (data.socketE or "장치에") .. " 꽂아야 한다, 지도(Q)에 표시됨") else "")
+			.. (if rest > 0 then string.format(" · 남은 %s %d개", data.item, rest) else ""), 6)
+	elseif kind == "ItemInserted" then
+		local who = if data.userId == player.UserId then "꽂았다" else (data.by .. " 님이 꽂았다")
+		UI.hint(string.format("%s %s (%d/%d)", data.item or "", who, data.placed or 0, data.need or 0), 4)
+	elseif kind == "ObjectiveDone" then
+		UI.hint((data.text or "출구가 열렸다") .. " — 출구로!", 6)
+	elseif kind == "ObjNeed" then
+		UI.hint("꽂을 " .. (data.item or "물건") .. "이(가) 없다 — 상자나 서랍에서 찾아야 한다", 3)
+	elseif kind == "ItemDropped" then
+		local who = if data.userId == player.UserId then "들고 있던" else ((data.by or "") .. " 님이 들고 있던")
+		UI.hint(string.format("%s %s %d개가 그 자리에 떨어졌다", who, data.item or "물건", data.count or 1), 4)
+	elseif kind == "ItemPicked" then
+		if data.userId == player.UserId then
+			UI.hint(string.format("%s을(를) 주웠다 (들고 있음 %d)", data.item or "물건", data.carry or 1), 3)
+		end
 	elseif kind == "SearchResult" then
 		local t = if data.result == "searching" then "뒤지는 중…" elseif data.result == "empty" then "비어 있다" else "이미 뒤진 곳이다"
 		UI.hint(t, if data.result == "searching" then 1 else 2)
@@ -434,7 +457,12 @@ RoundEvent.OnClientEvent:Connect(function(kind: string, data: any)
 	elseif kind == "ExitLocked" then
 		local found = (ReplicatedStorage:GetAttribute("Keys") :: number?) or 0
 		local need = (ReplicatedStorage:GetAttribute("KeysNeeded") :: number?) or 1
-		UI.hint(string.format("출구가 잠겨 있다 — 열쇠 %d/%d, 상자나 서랍에서 %d개 더 찾아야 한다", found, need, need - found), 3)
+		local item = ReplicatedStorage:GetAttribute("ObjItem") :: string?
+		if item then
+			UI.hint(string.format("출구가 잠겨 있다 — %s %d/%d 꽂음, %s %s 다 꽂아야 열린다", item, found, need, (ReplicatedStorage:GetAttribute("ObjSocketE") :: string?) or "장치에", (ReplicatedStorage:GetAttribute("ObjItemO") :: string?) or item), 4)
+		else
+			UI.hint(string.format("출구가 잠겨 있다 — 열쇠 %d/%d, 상자나 서랍에서 %d개 더 찾아야 한다", found, need, need - found), 3)
+		end
 	elseif kind == "RoomMsg" then
 		LobbyUI.message(data.text)
 	elseif kind == "RoomStarting" then

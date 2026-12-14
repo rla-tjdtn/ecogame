@@ -29,7 +29,7 @@ local panel = Instance.new("Frame")
 panel.Name = "Panel"
 panel.AnchorPoint = Vector2.new(1, 0.5)
 panel.Position = UDim2.new(1, -24, 0.5, 0)
-panel.Size = UDim2.fromOffset(460, 420)
+panel.Size = UDim2.fromOffset(560, 420) -- (방장 버튼 다섯: 나가기·시작·친구만·난이도·친구 초대)
 panel.BackgroundColor3 = Color3.new(0, 0, 0)
 panel.BackgroundTransparency = 0.15
 panel.BorderSizePixel = 0
@@ -171,7 +171,7 @@ local function render()
 		t.TextColor3 = if r.id == myId then WHITE else GREY
 		t.TextXAlignment = Enum.TextXAlignment.Left
 		t.TextTruncate = Enum.TextTruncate.AtEnd
-		t.Text = string.format("방 %d · %s · %d/%d%s%s", r.id, r.host, #r.names, r.max, if r.friendsOnly then " · 친구만" else "", if r.started then " · 시작 중" else "")
+		t.Text = string.format("방 %d · %s · %d/%d · %s%s%s", r.id, r.host, #r.names, r.max, if r.hard then "하드" else "일반", if r.friendsOnly then " · 친구만" else "", if r.started then " · 시작 중" else "")
 		t.Parent = row
 		if r.id ~= myId and not r.started and #r.names < r.max then
 			local b = button(row, "참가 " .. r.id, 78, function()
@@ -204,6 +204,11 @@ local function render()
 			local fo = mine.friendsOnly == true
 			button(bar, if fo then "친구만 끄기" else "친구만 켜기", 110, function()
 				LobbyUI.act("friendsOnly", not fo)
+			end)
+			-- 난이도: 일반 = 잡혀도 들고 있던 물건을 지킨다, 하드 = 잡히면 그 자리에 떨어뜨린다
+			local hard = mine.hard == true
+			button(bar, if hard then "난이도 하드" else "난이도 일반", 100, function()
+				LobbyUI.act("hard", not hard)
 			end)
 		else
 			local w = Instance.new("TextLabel")

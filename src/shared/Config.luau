@@ -171,6 +171,36 @@ Config.Key = {
 	SearchNoise = 10, -- 뒤지는 소리 반경(스터드)
 }
 
+-- ─────────────────────────────── 목표: 모아서 꽂기 ───────────────────────────────
+-- 열쇠 자리(상자·서랍 Z)에 장마다 다른 물건이 Config.Key.Count 개 무작위로 들어 있다. 찾은 사람이 들고 다니고(Player 속성 Carry),
+-- 잡히면 그 자리에 떨어뜨린다(누구나 주울 수 있다). 장치(Socket) 앞에서 E 를 꾹 눌러 하나씩 꽂는다 — 꽂는 소리를 괴물이 듣는다.
+-- 다 꽂으면 HasKey = true(출구가 열린다). ReplicatedStorage 속성: ObjItem·ObjSocket(이름), ObjFound(찾은 수), Keys(꽂은 수), SocketPos(지도 표시)
+-- 장치 자리도 라운드마다 무작위(Server/Objective): 벽에 붙은 빈 바닥(.) 칸 중 문 옆·좁은 통로·막다른 방(드나드는 곳 1개)·시작 방·
+-- 출구 앞·서브 괴물 자리를 빼고, 시작점에서 먼 쪽에서 고른다. 첫 물건을 찾으면 지도(Q)에 표시된다.
+Config.Objective = {
+	On = true,
+	HoldSeconds = 2, -- 꽂는 데 꾹 누르는 시간(초)
+	Noise = 40, -- 꽂기 시작·꽂을 때 나는 소리 반경(스터드): 괴물이 온다
+	PromptDistance = 7,
+	-- 난이도(방장이 방 메뉴에서 고른다 → ReplicatedStorage 속성 Difficulty): 일반 = 잡혀도 들고 있던 것을 지킨다(아웃될 때만 떨어뜨림),
+	-- 하드 = 잡히면 그 자리에 떨어뜨린다. 방 없이 바로 시작한 게임(Studio·시험)은 DefaultDifficulty
+	DefaultDifficulty = "Normal",
+	FarFraction = 0.6, -- 후보 중 시작점에서 먼 이 비율 안에서 고른다
+	ExitClear = 48, -- 출구에서 이 거리(스터드) 안에는 두지 않는다
+	Chapters = {
+		[1] = { Item = "퓨즈", ItemO = "퓨즈를", Socket = "배전반", SocketE = "배전반에", Done = "엘리베이터에 전원이 들어왔다" },
+		[2] = { Item = "배터리", ItemO = "배터리를", Socket = "출고 제어반", SocketE = "출고 제어반에", Done = "정문 셔터에 전원이 들어왔다" },
+		[3] = { Item = "밸브 핸들", ItemO = "밸브 핸들을", Socket = "배수 밸브", SocketE = "배수 밸브에", Done = "물이 빠지기 시작했다 — 사다리가 드러났다" },
+		[4] = { Item = "진료 차트", ItemO = "진료 차트를", Socket = "차트함", SocketE = "차트함에", Done = "퇴원 수속이 끝났다 — 정문 회전문이 풀렸다" },
+		[5] = { Item = "권양기 톱니", ItemO = "권양기 톱니를", Socket = "권양기 축", SocketE = "권양기 축에", Done = "케이지가 내려오는 소리가 난다" },
+		[6] = { Item = "레코드판", ItemO = "레코드판을", Socket = "축음기", SocketE = "축음기에", Done = "음악이 흐른다 — 로비 회전문이 풀렸다", Shape = "disc" },
+		[7] = { Item = "방송 테이프", ItemO = "방송 테이프를", Socket = "방송 단말", SocketE = "방송 단말에", Done = "하교 종이 울렸다 — 현관이 열렸다" },
+		[8] = { Item = "오르골 부품", ItemO = "오르골 부품을", Socket = "오르골", SocketE = "오르골에", Done = "자장가가 울린다 — 후문이 열렸다" },
+		[9] = { Item = "차단기 손잡이", ItemO = "차단기 손잡이를", Socket = "차단기반", SocketE = "차단기반에", Done = "출차 게이트 차단봉이 올라갔다" },
+		[10] = { Item = "필름 릴", ItemO = "필름 릴을", Socket = "영사기", SocketE = "영사기에", Done = "상영이 시작됐다 — 하역장 셔터가 열렸다", Shape = "disc" },
+	} :: { [number]: { Item: string, ItemO: string, Socket: string, SocketE: string, Done: string, Shape: string? } },
+}
+
 -- 로비·방
 Config.Lobby = {
 	MaxPlayers = 6, -- 방 하나 최대 인원(서버 최대 인원 default.project.json Players.MaxPlayers 와 같게)

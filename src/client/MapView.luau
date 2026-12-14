@@ -92,7 +92,7 @@ look.ZIndex = 2
 look.Visible = false
 look.Parent = canvas
 do
-	local CONE = Color3.fromRGB(226, 75, 74)
+	local CONE = Color3.fromRGB(255, 255, 255) -- (흰색: 사용자 요청)
 	local HALF = 35 -- 원뿔 반각(도)
 	local RAYS = 15
 	for k = 0, RAYS - 1 do
@@ -137,6 +137,8 @@ local exitMark = square(Color3.new(1, 1, 1), 8, 2)
 -- 마지막 열쇠 힌트(노란 마름모): ReplicatedStorage 속성 KeyHintPos(팀 공유)
 local keyMark = square(Color3.fromRGB(239, 190, 70), 11, 4)
 keyMark.Rotation = 45
+-- 목표 장치(꽂는 곳): ReplicatedStorage 속성 SocketPos(첫 물건을 찾으면 팀 공유). 다 꽂으면 지운다
+local socketMark = square(Color3.fromRGB(120, 200, 235), 12, 4)
 
 local title = Instance.new("TextLabel")
 title.BackgroundTransparency = 1
@@ -395,6 +397,13 @@ RunService.RenderStepped:Connect(function()
 	end
 	floorLabel.Text = if hasUpper then viewFloor .. "층" else ""
 	exitMark.BackgroundTransparency = if exitFloor == viewFloor then 0 else 1
+	local sp = ReplicatedStorage:GetAttribute("SocketPos")
+	if typeof(sp) == "Vector3" and ReplicatedStorage:GetAttribute("HasKey") ~= true and myFloor(sp.Y) == viewFloor then
+		socketMark.Position = UDim2.fromScale(sp.X / (W * T), sp.Z / (H * T))
+		socketMark.Visible = true
+	else
+		socketMark.Visible = false
+	end
 	local kp = ReplicatedStorage:GetAttribute("KeyHintPos")
 	if typeof(kp) == "Vector3" and ReplicatedStorage:GetAttribute("HasKey") ~= true and myFloor(kp.Y) == viewFloor then
 		keyMark.Position = UDim2.fromScale(kp.X / (W * T), kp.Z / (H * T))

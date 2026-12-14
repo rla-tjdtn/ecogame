@@ -59,8 +59,17 @@ local function refresh()
 	local has = ReplicatedStorage:GetAttribute("HasKey") == true
 	local found = (ReplicatedStorage:GetAttribute("Keys") :: number?) or 0
 	local need = (ReplicatedStorage:GetAttribute("KeysNeeded") :: number?) or 1
-	-- (팀 공유: 누가 찾든 같은 수)
-	label.Text = if has then string.format("열쇠  %d/%d — 출구로", found, need) else string.format("열쇠  %d/%d", found, need)
+	local item = ReplicatedStorage:GetAttribute("ObjItem") :: string?
+	if item then
+		-- 목표 "모아서 꽂기": 꽂은 수(팀) · 내가 들고 있는 수
+		local carry = (player:GetAttribute("Carry") :: number?) or 0
+		local socket = (ReplicatedStorage:GetAttribute("ObjSocket") :: string?) or "장치"
+		label.Text = if has then string.format("%s  %d/%d 꽂음 — 출구로", item, found, need)
+			else string.format("%s  %d/%d 꽂음", item, found, need) .. (if carry > 0 then string.format(" · 들고 있음 %d → %s", carry, socket) else "")
+	else
+		-- (팀 공유: 누가 찾든 같은 수)
+		label.Text = if has then string.format("열쇠  %d/%d — 출구로", found, need) else string.format("열쇠  %d/%d", found, need)
+	end
 	label.TextColor3 = if has then Color3.fromRGB(235, 235, 235) else Color3.fromRGB(140, 140, 140)
 	-- 목숨: 남은 것은 ♥, 잃은 것은 ♡
 	local lives = (player:GetAttribute("Lives") :: number?) or Config.Lives.PerStage
@@ -119,11 +128,12 @@ function KeyHUD.requestHint()
 end
 local function refreshHint()
 	local shown = ReplicatedStorage:GetAttribute("KeyHintPos") ~= nil and ReplicatedStorage:GetAttribute("HasKey") ~= true
+	local what = (ReplicatedStorage:GetAttribute("ObjItem") :: string?) or "열쇠"
 	if KeyHUD.hintAvailable() then
-		hintLabel.Text = if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then "힌트 버튼 — 목숨 1개로 마지막 열쇠 위치 보기" else "H — 목숨 1개로 마지막 열쇠 힌트 보기"
+		hintLabel.Text = if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then ("힌트 버튼 — 목숨 1개로 마지막 " .. what .. " 위치 보기") else ("H — 목숨 1개로 마지막 " .. what .. " 힌트 보기")
 		hintLabel.Visible = true
 	elseif shown and playing() then
-		hintLabel.Text = "마지막 열쇠 위치가 지도(Q)에 표시됨"
+		hintLabel.Text = "마지막 " .. what .. " 위치가 지도(Q)에 표시됨"
 		hintLabel.Visible = true
 	else
 		hintLabel.Visible = false
@@ -142,7 +152,7 @@ function KeyHUD.state()
 	return { visible = gui.Enabled, text = label.Text, lives = livesLabel.Text, safe = safeLabel.Visible, hint = hintLabel.Visible and hintLabel.Text or nil }
 end
 
-for _, a in { "HasKey", "Keys", "KeysNeeded", "Mode", "RoundState" } do
+for _, a in { "HasKey", "Keys", "KeysNeeded", "Mode", "RoundState", "ObjItem", "ObjSocket" } do
 	ReplicatedStorage:GetAttributeChangedSignal(a):Connect(refresh)
 	ReplicatedStorage:GetAttributeChangedSignal(a):Connect(refreshHint)
 end
@@ -150,6 +160,7 @@ player:GetAttributeChangedSignal("Status"):Connect(refreshHint)
 player:GetAttributeChangedSignal("Lives"):Connect(refreshHint)
 refreshHint()
 player:GetAttributeChangedSignal("Lives"):Connect(refresh)
+player:GetAttributeChangedSignal("Carry"):Connect(refresh)
 refresh()
 
 return KeyHUD

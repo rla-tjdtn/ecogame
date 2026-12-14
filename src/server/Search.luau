@@ -11,6 +11,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Kit = require(script.Parent.MapKit)
 local SoundBus = require(script.Parent.SoundBus)
 local RateLimit = require(script.Parent.RateLimit)
+local Objective = require(script.Parent.Objective)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local RoundEvent = Remotes:WaitForChild("RoundEvent") :: RemoteEvent
@@ -18,18 +19,17 @@ local SearchAction = Remotes:WaitForChild("SearchAction") :: RemoteEvent
 local KeyHint = Remotes:WaitForChild("KeyHint") :: RemoteEvent
 -- 마지막 열쇠 힌트: 하나만 남고 Config.Key.HintAfter 초가 지나면 KeyHintReady. 누가 "힌트 보기"를 누르면
 -- 그 상자 위치를 KeyHintPos 로 팀 전체 지도에 표시한다(ReplicatedStorage 속성)
+local Search = {}
 local assignId = 0
 local function armHint()
 	ReplicatedStorage:SetAttribute("KeyHintReady", false)
 	local id = assignId
 	task.delay(Config.Key.HintAfter or 60, function()
-		if assignId == id and ReplicatedStorage:GetAttribute("HasKey") ~= true then
+		if assignId == id and ReplicatedStorage:GetAttribute("HasKey") ~= true and Search.keySpot() ~= nil then
 			ReplicatedStorage:SetAttribute("KeyHintReady", true)
 		end
 	end)
 end
-
-local Search = {}
 
 export type Comp = {
 	model: Model, -- 움직이는 서랍/뚜껑(음파는 움직이는 물체로 그린다)
@@ -210,6 +210,19 @@ function Search.toggle(player: Player, spot: Spot, index: number): string
 		-- 열쇠 하나 찾음(팀 공유). 다 모으면 출구가 열린다
 		c.hasKey = false
 		local need = (ReplicatedStorage:GetAttribute("KeysNeeded") :: number?) or 1
+		if Objective.active() then
+			-- 목표 "모아서 꽂기": 찾은 사람이 든다(Carry). 출구는 장치에 다 꽂아야 열린다(Objective)
+			local got = math.min(need, ((ReplicatedStorage:GetAttribute("ObjFound") :: number?) or 0) + 1)
+			ReplicatedStorage:SetAttribute("ObjFound", got)
+			if got >= need then
+				ReplicatedStorage:SetAttribute("KeyHintReady", false)
+				ReplicatedStorage:SetAttribute("KeyHintPos", nil)
+			elseif got == need - 1 then
+				armHint() -- (마지막 하나 남음: 시간이 지나면 힌트)
+			end
+			Objective.found(player, got, need)
+			return "key"
+		end
 		local found = math.min(need, keysFound() + 1)
 		ReplicatedStorage:SetAttribute("Keys", found)
 		if found >= need then
@@ -259,6 +272,7 @@ function Search.assignKey(start: Vector3)
 	assignId += 1
 	ReplicatedStorage:SetAttribute("HasKey", false)
 	ReplicatedStorage:SetAttribute("Keys", 0)
+	ReplicatedStorage:SetAttribute("ObjFound", 0)
 	ReplicatedStorage:SetAttribute("KeyHintReady", false)
 	ReplicatedStorage:SetAttribute("KeyHintPos", nil)
 	for _, s in spots do

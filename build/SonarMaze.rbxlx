@@ -278,6 +278,36 @@ Config.Key = {
 	SearchNoise = 10, -- 뒤지는 소리 반경(스터드)
 }
 
+-- ─────────────────────────────── 목표: 모아서 꽂기 ───────────────────────────────
+-- 열쇠 자리(상자·서랍 Z)에 장마다 다른 물건이 Config.Key.Count 개 무작위로 들어 있다. 찾은 사람이 들고 다니고(Player 속성 Carry),
+-- 잡히면 그 자리에 떨어뜨린다(누구나 주울 수 있다). 장치(Socket) 앞에서 E 를 꾹 눌러 하나씩 꽂는다 — 꽂는 소리를 괴물이 듣는다.
+-- 다 꽂으면 HasKey = true(출구가 열린다). ReplicatedStorage 속성: ObjItem·ObjSocket(이름), ObjFound(찾은 수), Keys(꽂은 수), SocketPos(지도 표시)
+-- 장치 자리도 라운드마다 무작위(Server/Objective): 벽에 붙은 빈 바닥(.) 칸 중 문 옆·좁은 통로·막다른 방(드나드는 곳 1개)·시작 방·
+-- 출구 앞·서브 괴물 자리를 빼고, 시작점에서 먼 쪽에서 고른다. 첫 물건을 찾으면 지도(Q)에 표시된다.
+Config.Objective = {
+	On = true,
+	HoldSeconds = 2, -- 꽂는 데 꾹 누르는 시간(초)
+	Noise = 40, -- 꽂기 시작·꽂을 때 나는 소리 반경(스터드): 괴물이 온다
+	PromptDistance = 7,
+	-- 난이도(방장이 방 메뉴에서 고른다 → ReplicatedStorage 속성 Difficulty): 일반 = 잡혀도 들고 있던 것을 지킨다(아웃될 때만 떨어뜨림),
+	-- 하드 = 잡히면 그 자리에 떨어뜨린다. 방 없이 바로 시작한 게임(Studio·시험)은 DefaultDifficulty
+	DefaultDifficulty = "Normal",
+	FarFraction = 0.6, -- 후보 중 시작점에서 먼 이 비율 안에서 고른다
+	ExitClear = 48, -- 출구에서 이 거리(스터드) 안에는 두지 않는다
+	Chapters = {
+		[1] = { Item = "퓨즈", ItemO = "퓨즈를", Socket = "배전반", SocketE = "배전반에", Done = "엘리베이터에 전원이 들어왔다" },
+		[2] = { Item = "배터리", ItemO = "배터리를", Socket = "출고 제어반", SocketE = "출고 제어반에", Done = "정문 셔터에 전원이 들어왔다" },
+		[3] = { Item = "밸브 핸들", ItemO = "밸브 핸들을", Socket = "배수 밸브", SocketE = "배수 밸브에", Done = "물이 빠지기 시작했다 — 사다리가 드러났다" },
+		[4] = { Item = "진료 차트", ItemO = "진료 차트를", Socket = "차트함", SocketE = "차트함에", Done = "퇴원 수속이 끝났다 — 정문 회전문이 풀렸다" },
+		[5] = { Item = "권양기 톱니", ItemO = "권양기 톱니를", Socket = "권양기 축", SocketE = "권양기 축에", Done = "케이지가 내려오는 소리가 난다" },
+		[6] = { Item = "레코드판", ItemO = "레코드판을", Socket = "축음기", SocketE = "축음기에", Done = "음악이 흐른다 — 로비 회전문이 풀렸다", Shape = "disc" },
+		[7] = { Item = "방송 테이프", ItemO = "방송 테이프를", Socket = "방송 단말", SocketE = "방송 단말에", Done = "하교 종이 울렸다 — 현관이 열렸다" },
+		[8] = { Item = "오르골 부품", ItemO = "오르골 부품을", Socket = "오르골", SocketE = "오르골에", Done = "자장가가 울린다 — 후문이 열렸다" },
+		[9] = { Item = "차단기 손잡이", ItemO = "차단기 손잡이를", Socket = "차단기반", SocketE = "차단기반에", Done = "출차 게이트 차단봉이 올라갔다" },
+		[10] = { Item = "필름 릴", ItemO = "필름 릴을", Socket = "영사기", SocketE = "영사기에", Done = "상영이 시작됐다 — 하역장 셔터가 열렸다", Shape = "disc" },
+	} :: { [number]: { Item: string, ItemO: string, Socket: string, SocketE: string, Done: string, Shape: string? } },
+}
+
 -- 로비·방
 Config.Lobby = {
 	MaxPlayers = 6, -- 방 하나 최대 인원(서버 최대 인원 default.project.json Players.MaxPlayers 와 같게)
@@ -19392,7 +19422,7 @@ local RoundEvent = Remotes:WaitForChild("RoundEvent") :: RemoteEvent
 
 local Lobby = {}
 
-type Room = { id: number, host: Player, members: { Player }, started: boolean, friendsOnly: boolean }
+type Room = { id: number, host: Player, members: { Player }, started: boolean, friendsOnly: boolean, hard: boolean }
 local rooms: { [number]: Room } = {}
 local nextId = 0
 Lobby.rooms = rooms
@@ -19405,7 +19435,7 @@ local function publish()
 			table.insert(names, m.DisplayName)
 			table.insert(ids, m.UserId)
 		end
-		table.insert(list, { id = r.id, host = r.host.DisplayName, hostId = r.host.UserId, names = names, ids = ids, started = r.started, friendsOnly = r.friendsOnly, max = Config.Lobby.MaxPlayers })
+		table.insert(list, { id = r.id, host = r.host.DisplayName, hostId = r.host.UserId, names = names, ids = ids, started = r.started, friendsOnly = r.friendsOnly, hard = r.hard, max = Config.Lobby.MaxPlayers })
 	end
 	table.sort(list, function(a, b)
 		return a.id < b.id
@@ -19482,6 +19512,7 @@ function Lobby.startLocal(r: Room)
 	end
 	publish()
 	Round.members = members
+	ReplicatedStorage:SetAttribute("Difficulty", if r.hard then "Hard" else "Normal")
 	Round.returnToLobby = true
 	Round.stageIndex = 1
 	task.spawn(Round.loop)
@@ -19492,7 +19523,7 @@ local function startTeleport(r: Room)
 		local code = TeleportService:ReserveServer(game.PlaceId)
 		local options = Instance.new("TeleportOptions")
 		options.ReservedServerAccessCode = code
-		options:SetTeleportData({ room = r.id, code = code }) -- (code: 끊긴 사람이 다시 돌아오게 게임 서버가 기억한다)
+		options:SetTeleportData({ room = r.id, code = code, hard = r.hard }) -- (code: 끊긴 사람이 다시 돌아오게 게임 서버가 기억한다)
 		TeleportService:TeleportAsync(game.PlaceId, r.members, options)
 	end)
 	if not ok then
@@ -19556,7 +19587,7 @@ function Lobby.act(p: Player, action: any, arg: any)
 			return
 		end
 		nextId += 1
-		local r: Room = { id = nextId, host = p, members = {}, started = false, friendsOnly = false }
+		local r: Room = { id = nextId, host = p, members = {}, started = false, friendsOnly = false, hard = false }
 		rooms[r.id] = r
 		join(p, r)
 	elseif action == "join" then
@@ -19574,6 +19605,13 @@ function Lobby.act(p: Player, action: any, arg: any)
 			r.friendsOnly = arg == true
 			publish()
 		end
+	elseif action == "hard" then
+		-- 난이도: 하드 = 잡히면 들고 있던 물건을 그 자리에 떨어뜨린다(Config.Objective)
+		local r = roomOf(p)
+		if r and r.host == p and not r.started then
+			r.hard = arg == true
+			publish()
+		end
 	end
 end
 
@@ -19589,6 +19627,21 @@ function Lobby.boot()
 	local mode = if force == "Game" or force == "Lobby" then force elseif Lobby.isGameServer() then "Game" else "Lobby"
 	if mode == "Game" then
 		ReplicatedStorage:SetAttribute("Mode", "Game")
+		-- 난이도: 방에서 넘어온 사람의 텔레포트 데이터(hard). 다시 연결해 온 사람(rejoin)은 정하지 않는다
+		local function readDifficulty(p: Player)
+			local ok, jd = pcall(function()
+				return p:GetJoinData()
+			end)
+			local td = ok and jd and (jd :: any).TeleportData
+			if type(td) == "table" and td.rejoin ~= true and type(td.hard) == "boolean" and ReplicatedStorage:GetAttribute("DifficultySet") ~= true then
+				ReplicatedStorage:SetAttribute("Difficulty", if td.hard then "Hard" else "Normal")
+				ReplicatedStorage:SetAttribute("DifficultySet", true)
+			end
+		end
+		for _, p in Players:GetPlayers() do
+			readDifficulty(p)
+		end
+		Players.PlayerAdded:Connect(readDifficulty)
 		-- 끊긴 사람이 다시 켜면 이 게임으로 돌아오게: 들어온 사람마다 기록, 30초마다 갱신
 		for _, p in Players:GetPlayers() do
 			Rejoin.arrived(p)
@@ -22756,6 +22809,554 @@ return Monster
       </Item>
       <Item class="ModuleScript" referent="249">
         <Properties>
+          <string name="Name">Objective</string>
+          <string name="Source"><![CDATA[--!strict
+-- 목표 "모아서 꽂기"(Config.Objective): 상자·서랍에서 찾은 물건(퓨즈·배터리·필름 릴…)을 들고 다니다가 장치에 꽂는다.
+--   · 장치 자리: 라운드마다 무작위(벽에 붙은 빈 바닥 칸, 막다른 방·좁은 통로·문 옆·시작 방·출구 앞·서브 괴물 자리 제외, 시작점에서 먼 쪽)
+--   · 들고 있는 수: Player 속성 Carry. 잡히거나(목숨 잃음·아웃) 나가면 그 자리에 떨어뜨리고, 누구나 E 로 줍는다
+--   · 꽂기: 장치 앞에서 E 를 꾹(Config.Objective.HoldSeconds). 누르기 시작할 때와 꽂힐 때 소리(괴물이 듣는다)
+--   · 다 꽂으면 ReplicatedStorage HasKey = true → 출구가 열린다(Round 의 출구 판정은 그대로)
+-- 음파 선: 장치 몸통은 정적, 꽂힌 물건·떨어진 물건은 미리 만들어 둔 움직이는 모델(SonarDynamic)을 옮겨 보여 준다
+-- (음파 렌더러는 스테이지를 받을 때 파트를 모으므로, 나중에 새로 만든 파트는 보이지 않는다).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage.Shared.Config)
+local Kit = require(script.Parent.MapKit)
+local SoundBus = require(script.Parent.SoundBus)
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local RoundEvent = Remotes:WaitForChild("RoundEvent") :: RemoteEvent
+
+local Objective = {}
+
+local T = 8
+local UP = 12 -- 2층 바닥 높이(StageBuilder.Up)
+local PARK = Vector3.new(0, -400, 0) -- 안 쓰는 움직이는 모델을 치워 두는 곳(음파 범위 밖)
+local NC = { blocks = false, collide = false }
+
+type Def = { Item: string, ItemO: string, Socket: string, SocketE: string, Done: string, Shape: string? }
+type Piece = { model: Model, prompt: ProximityPrompt?, used: boolean }
+
+local def: Def? = nil
+local socketCF: CFrame? = nil
+local socketPrompt: ProximityPrompt? = nil
+local slots: { Piece } = {}
+local drops: { Piece } = {}
+local slotCFs: { CFrame } = {}
+local doneFired = false
+local stageId: number? = nil
+Objective.socketFront = nil :: Vector3?
+Objective.socketTile = nil :: { number }?
+
+function Objective.active(): boolean
+	return def ~= nil
+end
+
+function Objective.def(): Def?
+	return def
+end
+
+local function need(): number
+	return (ReplicatedStorage:GetAttribute("KeysNeeded") :: number?) or 0
+end
+
+local function carry(p: Player): number
+	return (p:GetAttribute("Carry") :: number?) or 0
+end
+
+-- ── 물건 모양(꽂힌 것·떨어진 것 같은 모양): box = 작은 상자, disc = 납작한 원판 ──
+local function itemParts(m: Model, cf: CFrame, shape: string?, scale: number)
+	if shape == "disc" then
+		local p = Kit.cylinder(m, (cf * CFrame.new(0, -0.08 * scale, 0)).Position, (cf * CFrame.new(0, 0.08 * scale, 0)).Position, 0.7 * scale, NC)
+		p.CanQuery = true
+		Kit.cylinder(m, (cf * CFrame.new(0, 0.08 * scale, 0)).Position, (cf * CFrame.new(0, 0.2 * scale, 0)).Position, 0.18 * scale, NC)
+	else
+		local p = Kit.box(m, cf, Vector3.new(0.9, 0.5, 0.6) * scale, NC)
+		p.CanQuery = true
+		Kit.box(m, cf * CFrame.new(0, 0.32 * scale, 0), Vector3.new(0.5, 0.14, 0.3) * scale, NC)
+	end
+end
+
+local function newPiece(parent: Instance, name: string, shape: string?, scale: number): Model
+	local m = Instance.new("Model")
+	m.Name = name
+	m:SetAttribute(Config.Tags.Dynamic, true)
+	m.Parent = parent
+	itemParts(m, CFrame.new(), shape, scale)
+	m:PivotTo(CFrame.new(PARK))
+	return m
+end
+
+-- ── 장치 자리 고르기 ──
+-- rows/rows2: 1층·2층 격자(문자열, 0부터 좌표), avoid: 제외할 칸 사각형(0부터, 끝 포함) 목록
+local DIRS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+local function pickTile(layout: any, info: any, avoid: { { number } }): (number?, number?, number?, number?, number?)
+	local floors = { layout.Rows :: { string } }
+	if layout.Rows2 then
+		table.insert(floors, layout.Rows2 :: { string })
+	end
+	local H = #layout.Rows
+	local W = #layout.Rows[1]
+	local function at(f: number, i: number, j: number): string
+		local rs = floors[f]
+		if not rs or j < 0 or j >= H or i < 0 or i >= W then
+			return "#"
+		end
+		return string.sub(rs[j + 1], i + 1, i + 1)
+	end
+	-- 방 나누기: 벽·문·아치·계단 구멍으로 끊긴 칸 덩어리. 덩어리마다 드나드는 곳(문·아치·계단) 수
+	local region: { [number]: number } = {}
+	local exits: { [number]: number } = {}
+	local sizes: { [number]: number } = {}
+	local nreg = 0
+	local function key(f: number, i: number, j: number): number
+		return (f - 1) * 100000 + j * 1000 + i
+	end
+	local PASS = { D = true, A = true, ["1"] = true, ["2"] = true, o = true }
+	for f = 1, #floors do
+		for j = 0, H - 1 do
+			for i = 0, W - 1 do
+				local ch = at(f, i, j)
+				if ch ~= "#" and not PASS[ch] and ch ~= "_" and not region[key(f, i, j)] then
+					nreg += 1
+					local seen: { [number]: boolean } = {}
+					local q = { { i, j } }
+					region[key(f, i, j)] = nreg
+					local n = 0
+					local size = 1
+					while #q > 0 do
+						local c = table.remove(q) :: { number }
+						for _, d in DIRS do
+							local x, y = c[1] + d[1], c[2] + d[2]
+							local c2 = at(f, x, y)
+							local k = key(f, x, y)
+							if PASS[c2] then
+								if not seen[k] then
+									seen[k] = true
+									n += 1
+								end
+							elseif c2 ~= "#" and c2 ~= "_" and not region[k] then
+								region[k] = nreg
+								size += 1
+								table.insert(q, { x, y })
+							end
+						end
+					end
+					exits[nreg] = n
+					sizes[nreg] = size
+				end
+			end
+		end
+	end
+	local start = info.spawns[1].Position
+	local exitPos = info.exitCFrame.Position
+	local cands = {}
+	for f = 1, #floors do
+		for j = 0, H - 1 do
+			for i = 0, W - 1 do
+				if at(f, i, j) ~= "." then
+					continue
+				end
+				-- 등을 댈 벽: 그 반대쪽(앞)과 양옆이 열려 있어야(좁은 통로를 막지 않게)
+				local back = nil
+				for _, d in DIRS do
+					local bx, by = i + d[1], j + d[2]
+					if at(f, bx, by) == "#" and at(f, i - d[1], j - d[2]) == "." and at(f, i + d[2], j + d[1]) ~= "#" and at(f, i - d[2], j - d[1]) ~= "#" and at(f, i - 2 * d[1], j - 2 * d[2]) ~= "#" then
+						back = d
+						break
+					end
+				end
+				if not back then
+					continue
+				end
+				local nearDoor = false
+				for dj = -1, 1 do
+					for di = -1, 1 do
+						local c = at(f, i + di, j + dj)
+						if PASS[c] or c == "S" or c == "E" then
+							nearDoor = true
+						end
+					end
+				end
+				-- 막다른 방(드나드는 곳 1개 이하)은 뺀다. 문 없이 이어진 큰 공간(5장 갱도망처럼 맵 대부분)은 방이 아니라 길이다
+				local rg = region[key(f, i, j)]
+				if nearDoor or ((exits[rg] or 0) < 2 and (sizes[rg] or 0) < 120) then
+					continue
+				end
+				local inAvoid = false
+				for _, r in avoid do
+					if i >= r[1] and i <= r[3] and j >= r[2] and j <= r[4] then
+						inAvoid = true
+						break
+					end
+				end
+				if inAvoid then
+					continue
+				end
+				local pos = Vector3.new(i * T + T / 2, if f == 2 then UP else 0, j * T + T / 2)
+				if (pos - exitPos).Magnitude < (Config.Objective.ExitClear or 48) then
+					continue
+				end
+				table.insert(cands, { i = i, j = j, f = f, bx = back[1], by = back[2], d = (pos - start).Magnitude, pos = pos })
+			end
+		end
+	end
+	if #cands == 0 then
+		return nil
+	end
+	table.sort(cands, function(a, b)
+		return a.d > b.d
+	end)
+	local far = math.max(1, math.floor(#cands * (Config.Objective.FarFraction or 0.6)))
+	-- 무작위로 고르되 시작점에서 실제로 걸어갈 수 있는 곳(타일 경로가 있는 곳)
+	for _ = 1, 12 do
+		local c = cands[math.random(1, far)]
+		local ok = true
+		if info.route then
+			local r = info.route(start, c.pos + Vector3.new(0, 0.5, 0))
+			ok = r ~= nil and #r > 0
+		end
+		if ok then
+			return c.i, c.j, c.f, c.bx, c.by
+		end
+	end
+	local c = cands[1]
+	return c.i, c.j, c.f, c.bx, c.by
+end
+
+-- ── 장치 모델: 벽에 붙은 함 + 구멍(꽂을 자리)마다 테두리 + 위로 올라가는 전선관 ──
+local function buildSocket(parent: Instance, cf: CFrame, n: number, d: Def)
+	local m = Instance.new("Model")
+	m.Name = "Socket"
+	m:SetAttribute("Label", d.Socket)
+	m.Parent = parent
+	local w, h, dep = math.max(3.2, n * 1.25 + 1), 3.6, 1.3
+	local function box(local_: CFrame, size: Vector3, opts: any?): Part
+		return Kit.box(m, cf * local_, size, opts)
+	end
+	-- 받침 다리 + 몸통 + 앞판(구멍 줄) + 지붕 판 + 전선관
+	box(CFrame.new(0, 0.6, dep / 2 - 0.4), Vector3.new(w - 0.6, 1.2, 0.8))
+	local body = box(CFrame.new(0, 1.2 + h / 2, 0), Vector3.new(w, h, dep))
+	box(CFrame.new(0, 1.2 + h + 0.1, -0.1), Vector3.new(w + 0.3, 0.2, dep + 0.4), NC)
+	Kit.cylinder(m, (cf * CFrame.new(w / 2 - 0.5, 1.2 + h + 0.2, dep / 2 - 0.3)).Position, (cf * CFrame.new(w / 2 - 0.5, 10.6, dep / 2 - 0.3)).Position, 0.22, NC)
+	-- 손잡이(옆): 장치마다 같은 모양이지만 음파로 "기계"로 읽히게
+	box(CFrame.new(-w / 2 - 0.2, 1.2 + h * 0.55, -0.1), Vector3.new(0.25, 1.4, 0.25), NC)
+	table.clear(slotCFs)
+	for k = 1, n do
+		local x = (k - (n + 1) / 2) * 1.25
+		local y = 1.2 + h * 0.55
+		local face = cf * CFrame.new(x, y, -dep / 2 - 0.06)
+		-- 꽂을 자리 테두리(네 변)
+		Kit.box(m, face * CFrame.new(0, 0.5, 0), Vector3.new(1.05, 0.1, 0.12), NC)
+		Kit.box(m, face * CFrame.new(0, -0.5, 0), Vector3.new(1.05, 0.1, 0.12), NC)
+		Kit.box(m, face * CFrame.new(0.5, 0, 0), Vector3.new(0.1, 1.05, 0.12), NC)
+		Kit.box(m, face * CFrame.new(-0.5, 0, 0), Vector3.new(0.1, 1.05, 0.12), NC)
+		-- 꽂힌 물건이 설 자리(앞으로 살짝 튀어나오게, 원판은 세워서)
+		local sc = cf * CFrame.new(x, y, -dep / 2 - 0.3)
+		if d.Shape == "disc" then
+			sc = sc * CFrame.Angles(math.rad(90), 0, 0)
+		end
+		table.insert(slotCFs, sc)
+	end
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = d.Item .. " 꽂기"
+	prompt.ObjectText = d.Socket
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = Config.Objective.HoldSeconds
+	prompt.MaxActivationDistance = Config.Objective.PromptDistance
+	prompt.RequiresLineOfSight = false
+	prompt.Style = Enum.ProximityPromptStyle.Custom
+	prompt:SetAttribute("Socket", true)
+	prompt.Parent = body
+	return m, prompt
+end
+
+-- ── 꽂기 ──
+local function insert(p: Player)
+	local d = def
+	if not d or not socketCF or p:GetAttribute("Status") ~= "Alive" or p:GetAttribute("Hidden") then
+		return
+	end
+	if carry(p) <= 0 then
+		RoundEvent:FireClient(p, "ObjNeed", { item = d.Item, itemO = d.ItemO })
+		return
+	end
+	local placed = (ReplicatedStorage:GetAttribute("Keys") :: number?) or 0
+	local total = need()
+	if placed >= total then
+		return
+	end
+	p:SetAttribute("Carry", carry(p) - 1)
+	placed += 1
+	ReplicatedStorage:SetAttribute("Keys", placed)
+	local piece = slots[placed]
+	if piece and slotCFs[placed] then
+		piece.model:PivotTo(slotCFs[placed])
+		piece.used = true
+	end
+	SoundBus.emit(socketCF.Position + Vector3.new(0, 3, 0), Config.Objective.Noise, p, "Insert")
+	if placed >= total and not doneFired then
+		doneFired = true
+		ReplicatedStorage:SetAttribute("HasKey", true)
+		ReplicatedStorage:SetAttribute("KeyHintReady", false)
+		ReplicatedStorage:SetAttribute("KeyHintPos", nil)
+		RoundEvent:FireAllClients("ObjectiveDone", { by = p.DisplayName, userId = p.UserId, text = d.Done })
+	else
+		RoundEvent:FireAllClients("ItemInserted", { by = p.DisplayName, userId = p.UserId, placed = placed, need = total, item = d.Item, socket = d.Socket })
+	end
+end
+Objective.insert = insert
+
+-- ── 떨어뜨리기·줍기 ──
+local function freeDrop(): Piece?
+	for _, pc in drops do
+		if not pc.used then
+			return pc
+		end
+	end
+	return nil
+end
+
+local function dropAt(pos: Vector3, count: number, who: Player?)
+	local d = def
+	if not d or count <= 0 then
+		return
+	end
+	-- 바닥 찾기(캐릭터·괴물은 빼고)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local ex = {}
+	for _, pl in Players:GetPlayers() do
+		if pl.Character then
+			table.insert(ex, pl.Character)
+		end
+	end
+	params.FilterDescendantsInstances = ex
+	local hit = workspace:Raycast(pos + Vector3.new(0, 1, 0), Vector3.new(0, -14, 0), params)
+	local floorY = if hit then hit.Position.Y else pos.Y - 3
+	for k = 1, count do
+		local pc = freeDrop()
+		if not pc then
+			break
+		end
+		pc.used = true
+		local off = Vector3.new(math.cos(k * 2.1), 0, math.sin(k * 2.1)) * (if count > 1 then 1.2 else 0)
+		pc.model:PivotTo(CFrame.new(Vector3.new(pos.X, floorY + 0.35, pos.Z) + off) * CFrame.Angles(0, math.random() * 6.28, 0))
+		if pc.prompt then
+			pc.prompt.Enabled = true
+		end
+	end
+	RoundEvent:FireAllClients("ItemDropped", { by = if who then who.DisplayName else "", userId = if who then who.UserId else 0, count = count, item = d.Item })
+end
+
+local function pickUp(p: Player, pc: Piece)
+	local d = def
+	if not d or not pc.used or p:GetAttribute("Status") ~= "Alive" or p:GetAttribute("Hidden") then
+		return
+	end
+	pc.used = false
+	if pc.prompt then
+		pc.prompt.Enabled = false
+	end
+	pc.model:PivotTo(CFrame.new(PARK))
+	p:SetAttribute("Carry", carry(p) + 1)
+	RoundEvent:FireAllClients("ItemPicked", { by = p.DisplayName, userId = p.UserId, item = d.Item, carry = carry(p) })
+end
+
+-- 하드 모드인가(방장이 방에서 고른다: ReplicatedStorage 속성 Difficulty = "Normal" | "Hard")
+if ReplicatedStorage:GetAttribute("Difficulty") == nil then
+	ReplicatedStorage:SetAttribute("Difficulty", Config.Objective.DefaultDifficulty or "Normal")
+end
+function Objective.hard(): boolean
+	return ReplicatedStorage:GetAttribute("Difficulty") == "Hard"
+end
+
+-- (시험용) 떨어진 물건 모델을 줍는다
+function Objective.pickUpModel(p: Player, m: Model)
+	for _, pc in drops do
+		if pc.model == m then
+			pickUp(p, pc)
+		end
+	end
+end
+
+-- 잡혀서 상태가 바뀌는 순간(아직 캐릭터가 남아 있다):
+--   하드 모드 — 목숨을 잃으면 그 자리에 떨어뜨린다
+--   일반 모드 — 들고 있는 채로 다시 시작한다. 단 목숨을 다 잃어 아웃되면(관전) 팀이 끝낼 수 있게 그 자리에 떨어뜨린다
+local lastPos: { [Player]: Vector3 } = {}
+local function watch(p: Player)
+	p:GetAttributeChangedSignal("Status"):Connect(function()
+		local st = p:GetAttribute("Status")
+		if st == "Dead" or (st == "Respawning" and Objective.hard()) then
+			local n = carry(p)
+			if n > 0 and def then
+				local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+				local pos = if root then root.Position else lastPos[p]
+				p:SetAttribute("Carry", 0)
+				if pos then
+					dropAt(pos, n, p)
+				end
+			end
+		end
+	end)
+end
+for _, p in Players:GetPlayers() do
+	watch(p)
+end
+Players.PlayerAdded:Connect(watch)
+Players.PlayerRemoving:Connect(function(p)
+	local n = carry(p)
+	if n > 0 and def then
+		local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local pos = if root then root.Position else lastPos[p]
+		if pos then
+			dropAt(pos, n, p)
+		end
+	end
+	lastPos[p] = nil
+end)
+task.spawn(function()
+	while true do
+		task.wait(1)
+		if def then
+			for _, p in Players:GetPlayers() do
+				local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+				if root and p:GetAttribute("Status") == "Alive" then
+					lastPos[p] = root.Position
+				end
+			end
+		end
+	end
+end)
+
+-- ── 스테이지 짓기(폴더가 workspace 에 들어가기 전): 장치 + 꽂힐 물건 + 떨어질 물건 ──
+-- id = Config.Stages 의 Id(로비·목표 없는 장이면 nil), avoid = 제외할 칸 사각형(0부터)
+function Objective.build(folder: Instance, layout: any, info: any, id: number?, avoid: { { number } }?)
+	def = nil
+	socketCF = nil
+	socketPrompt = nil
+	doneFired = false
+	stageId = id
+	table.clear(slots)
+	table.clear(drops)
+	table.clear(slotCFs)
+	Objective.socketFront = nil
+	Objective.socketTile = nil
+	local d = if Config.Objective.On and id then Config.Objective.Chapters[id] else nil
+	if not d or not layout or not info then
+		return
+	end
+	local i, j, f, bx, by = pickTile(layout, info, avoid or {})
+	if not i then
+		warn("[Objective] no socket tile for stage " .. tostring(id))
+		return
+	end
+	local n = Config.Key.Count or 3
+	local back = Vector3.new(bx :: number, 0, by :: number)
+	local floorY = if f == 2 then UP else 0
+	local tileC = Vector3.new((i :: number) * T + T / 2, floorY, (j :: number) * T + T / 2)
+	local center = tileC + back * (T / 2 - 0.65 - 0.15)
+	local cf = CFrame.lookAt(center, center - back)
+	local objFolder = Instance.new("Folder")
+	objFolder.Name = "Objective"
+	objFolder.Parent = folder
+	local _, prompt = buildSocket(objFolder, cf, n, d)
+	prompt.Triggered:Connect(insert)
+	prompt.PromptButtonHoldBegan:Connect(function(p: Player)
+		if carry(p) > 0 and p:GetAttribute("Status") == "Alive" then
+			SoundBus.emit(center + Vector3.new(0, 3, 0), Config.Objective.Noise * 0.6, p, "Insert")
+		end
+	end)
+	for k = 1, n do
+		local m = newPiece(objFolder, "Placed" .. k, d.Shape, 1)
+		table.insert(slots, { model = m, prompt = nil, used = false })
+	end
+	for k = 1, n do
+		local m = newPiece(objFolder, "Dropped" .. k, d.Shape, 1.4)
+		local part = m:FindFirstChildWhichIsA("BasePart") :: BasePart
+		local pp = Instance.new("ProximityPrompt")
+		pp.ActionText = d.Item .. " 줍기"
+		pp.ObjectText = ""
+		pp.KeyboardKeyCode = Enum.KeyCode.E
+		pp.HoldDuration = 0
+		pp.MaxActivationDistance = 6
+		pp.RequiresLineOfSight = false
+		pp.Style = Enum.ProximityPromptStyle.Custom
+		pp.Enabled = false
+		pp.Parent = part
+		local pc: Piece = { model = m, prompt = pp, used = false }
+		pp.Triggered:Connect(function(p: Player)
+			pickUp(p, pc)
+		end)
+		table.insert(drops, pc)
+	end
+	def = d
+	socketCF = cf
+	socketPrompt = prompt
+	Objective.socketFront = center - back * 2.6
+	Objective.socketTile = { i :: number, j :: number, f :: number }
+end
+
+-- ── 라운드 시작(열쇠 배치 뒤): 들고 있는 것·표시 비우기 ──
+function Objective.start()
+	for _, p in Players:GetPlayers() do
+		p:SetAttribute("Carry", 0)
+	end
+	local d = def
+	ReplicatedStorage:SetAttribute("ObjItem", if d then d.Item else nil)
+	ReplicatedStorage:SetAttribute("ObjItemO", if d then d.ItemO else nil)
+	ReplicatedStorage:SetAttribute("ObjSocket", if d then d.Socket else nil)
+	ReplicatedStorage:SetAttribute("ObjSocketE", if d then d.SocketE else nil)
+	ReplicatedStorage:SetAttribute("SocketPos", nil)
+	ReplicatedStorage:SetAttribute("ObjFound", 0)
+	if d then
+		ReplicatedStorage:SetAttribute("Keys", 0)
+	end
+end
+
+-- 로비로 돌아갈 때
+function Objective.clear()
+	def = nil
+	for _, p in Players:GetPlayers() do
+		p:SetAttribute("Carry", 0)
+	end
+	for _, a in { "ObjItem", "ObjItemO", "ObjSocket", "ObjSocketE", "SocketPos" } do
+		ReplicatedStorage:SetAttribute(a, nil)
+	end
+	ReplicatedStorage:SetAttribute("ObjFound", 0)
+end
+
+-- ── 상자에서 물건을 찾았다(Search 가 부른다): 찾은 사람이 든다. 첫 물건이면 장치 위치를 지도에 ──
+function Objective.found(p: Player, found: number, total: number)
+	local d = def
+	if not d then
+		return
+	end
+	p:SetAttribute("Carry", carry(p) + 1)
+	if socketCF and ReplicatedStorage:GetAttribute("SocketPos") == nil then
+		ReplicatedStorage:SetAttribute("SocketPos", socketCF.Position)
+	end
+	RoundEvent:FireAllClients("ItemFound", { by = p.DisplayName, userId = p.UserId, found = found, need = total, item = d.Item, socketE = d.SocketE })
+end
+
+-- 시험용
+function Objective.state()
+	local used = 0
+	for _, pc in drops do
+		if pc.used then
+			used += 1
+		end
+	end
+	return { active = def ~= nil, stage = stageId, tile = Objective.socketTile, front = Objective.socketFront, dropped = used, prompt = socketPrompt }
+end
+
+return Objective
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="250">
+        <Properties>
           <string name="Name">PropMesh</string>
           <string name="Source"><![CDATA[--!strict
 -- 소품 메시: 기본 도형으로 지은 소품(Model)을 실제 3D 메시 에셋 하나로 바꿔 입힌다.
@@ -22955,7 +23556,7 @@ return PropMesh
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="250">
+      <Item class="ModuleScript" referent="251">
         <Properties>
           <string name="Name">Props</string>
           <string name="Source"><![CDATA[--!strict
@@ -23424,7 +24025,7 @@ return Props
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="251">
+      <Item class="ModuleScript" referent="252">
         <Properties>
           <string name="Name">RateLimit</string>
           <string name="Source"><![CDATA[--!strict
@@ -23473,7 +24074,7 @@ return RateLimit
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="252">
+      <Item class="ModuleScript" referent="253">
         <Properties>
           <string name="Name">Rejoin</string>
           <string name="Source"><![CDATA[--!strict
@@ -23587,7 +24188,7 @@ return Rejoin
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="253">
+      <Item class="ModuleScript" referent="254">
         <Properties>
           <string name="Name">Round</string>
           <string name="Source"><![CDATA[--!strict
@@ -23608,6 +24209,7 @@ local Monster = require(script.Parent.Monster)
 local Rejoin = require(script.Parent.Rejoin)
 local Hiding = require(script.Parent.Hiding)
 local Search = require(script.Parent.Search)
+local Objective = require(script.Parent.Objective)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local RoundEvent = Remotes:WaitForChild("RoundEvent") :: RemoteEvent
@@ -23784,7 +24386,7 @@ function Round.inSafe(pos: Vector3): boolean
 end
 Monster.isSafe = Round.inSafe
 
-local function buildLayout(layout: any, label: string)
+local function buildLayout(layout: any, label: string, stageId: number?)
 	if stageFolder then
 		stageFolder:Destroy()
 		stageFolder = nil
@@ -23857,6 +24459,22 @@ local function buildLayout(layout: any, label: string)
 			end
 		end
 	end
+	-- 목표 "모아서 꽂기": 장치(무작위 자리) + 꽂힐·떨어질 물건. 음파 렌더러가 스테이지를 받기 전에 지어야 보인다
+	do
+		local avoid = {}
+		local cl = if label ~= "lobby" then Round.chapterCreatures() else nil
+		local hm = ReplicatedStorage.Shared:FindFirstChild("CreatureHomes")
+		if cl and hm then
+			local homes = require(hm) :: any
+			for _, e in cl do
+				local h = e.sub and homes[e.id]
+				if h and h.rect then
+					table.insert(avoid, { h.rect[1] - 1, h.rect[2] - 1, h.rect[3] - 1, h.rect[4] - 1 }) -- (1부터 → 0부터)
+				end
+			end
+		end
+		Objective.build(folder, if label ~= "lobby" then layout else nil, info, if label ~= "lobby" then stageId else nil, avoid)
+	end
 	folder.Parent = workspace
 	stageFolder = folder
 	Round.info = info
@@ -23867,7 +24485,7 @@ end
 function Round.buildStage(i: number)
 	local layout = stageModule(i)
 	assert(layout, "stage module missing: " .. tostring(i))
-	buildLayout(layout, "stage " .. i)
+	buildLayout(layout, "stage " .. i, (stageDef(i) or {}).Id or i)
 end
 
 local function nextSpawn(): CFrame
@@ -24440,6 +25058,7 @@ function Round.startStage(i: number)
 	Round.state = "Playing"
 	ReplicatedStorage:SetAttribute("RoundState", "Playing")
 	Search.assignKey((Round.info :: Builder.StageInfo).spawns[1].Position)
+	Objective.start()
 	RoundEvent:FireAllClients("Start", { stage = i, name = def.Name })
 	Round.spawnMonsters(def.Monsters)
 	note("start " .. i)
@@ -24645,6 +25264,7 @@ function Round.enterLobby()
 	buildLayout(require(script.Parent.Stages.Lobby) :: any, "lobby")
 	ReplicatedStorage:SetAttribute("HasKey", false)
 	ReplicatedStorage:SetAttribute("Keys", 0)
+	Objective.clear()
 	ReplicatedStorage:SetAttribute("StageIndex", 0)
 	ReplicatedStorage:SetAttribute("StageName", "로비")
 	ReplicatedStorage:SetAttribute("RoundId", Round.roundId)
@@ -24690,7 +25310,7 @@ return Round
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="254">
+      <Item class="ModuleScript" referent="255">
         <Properties>
           <string name="Name">Search</string>
           <string name="Source"><![CDATA[--!strict
@@ -24706,6 +25326,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Kit = require(script.Parent.MapKit)
 local SoundBus = require(script.Parent.SoundBus)
 local RateLimit = require(script.Parent.RateLimit)
+local Objective = require(script.Parent.Objective)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local RoundEvent = Remotes:WaitForChild("RoundEvent") :: RemoteEvent
@@ -24713,18 +25334,17 @@ local SearchAction = Remotes:WaitForChild("SearchAction") :: RemoteEvent
 local KeyHint = Remotes:WaitForChild("KeyHint") :: RemoteEvent
 -- 마지막 열쇠 힌트: 하나만 남고 Config.Key.HintAfter 초가 지나면 KeyHintReady. 누가 "힌트 보기"를 누르면
 -- 그 상자 위치를 KeyHintPos 로 팀 전체 지도에 표시한다(ReplicatedStorage 속성)
+local Search = {}
 local assignId = 0
 local function armHint()
 	ReplicatedStorage:SetAttribute("KeyHintReady", false)
 	local id = assignId
 	task.delay(Config.Key.HintAfter or 60, function()
-		if assignId == id and ReplicatedStorage:GetAttribute("HasKey") ~= true then
+		if assignId == id and ReplicatedStorage:GetAttribute("HasKey") ~= true and Search.keySpot() ~= nil then
 			ReplicatedStorage:SetAttribute("KeyHintReady", true)
 		end
 	end)
 end
-
-local Search = {}
 
 export type Comp = {
 	model: Model, -- 움직이는 서랍/뚜껑(음파는 움직이는 물체로 그린다)
@@ -24905,6 +25525,19 @@ function Search.toggle(player: Player, spot: Spot, index: number): string
 		-- 열쇠 하나 찾음(팀 공유). 다 모으면 출구가 열린다
 		c.hasKey = false
 		local need = (ReplicatedStorage:GetAttribute("KeysNeeded") :: number?) or 1
+		if Objective.active() then
+			-- 목표 "모아서 꽂기": 찾은 사람이 든다(Carry). 출구는 장치에 다 꽂아야 열린다(Objective)
+			local got = math.min(need, ((ReplicatedStorage:GetAttribute("ObjFound") :: number?) or 0) + 1)
+			ReplicatedStorage:SetAttribute("ObjFound", got)
+			if got >= need then
+				ReplicatedStorage:SetAttribute("KeyHintReady", false)
+				ReplicatedStorage:SetAttribute("KeyHintPos", nil)
+			elseif got == need - 1 then
+				armHint() -- (마지막 하나 남음: 시간이 지나면 힌트)
+			end
+			Objective.found(player, got, need)
+			return "key"
+		end
 		local found = math.min(need, keysFound() + 1)
 		ReplicatedStorage:SetAttribute("Keys", found)
 		if found >= need then
@@ -24954,6 +25587,7 @@ function Search.assignKey(start: Vector3)
 	assignId += 1
 	ReplicatedStorage:SetAttribute("HasKey", false)
 	ReplicatedStorage:SetAttribute("Keys", 0)
+	ReplicatedStorage:SetAttribute("ObjFound", 0)
 	ReplicatedStorage:SetAttribute("KeyHintReady", false)
 	ReplicatedStorage:SetAttribute("KeyHintPos", nil)
 	for _, s in spots do
@@ -25055,7 +25689,7 @@ return Search
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="255">
+      <Item class="ModuleScript" referent="256">
         <Properties>
           <string name="Name">SoundBus</string>
           <string name="Source"><![CDATA[--!strict
@@ -25152,7 +25786,7 @@ return SoundBus
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="256">
+      <Item class="ModuleScript" referent="257">
         <Properties>
           <string name="Name">StageBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -26226,11 +26860,11 @@ return Builder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Folder" referent="257">
+      <Item class="Folder" referent="258">
         <Properties>
           <string name="Name">Stages</string>
         </Properties>
-        <Item class="ModuleScript" referent="258">
+        <Item class="ModuleScript" referent="259">
           <Properties>
             <string name="Name">Lobby</string>
             <string name="Source"><![CDATA[--!strict
@@ -26253,7 +26887,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="259">
+        <Item class="ModuleScript" referent="260">
           <Properties>
             <string name="Name">Stage1</string>
             <string name="Source"><![CDATA[--!strict
@@ -26325,7 +26959,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="260">
+        <Item class="ModuleScript" referent="261">
           <Properties>
             <string name="Name">Stage10</string>
             <string name="Source"><![CDATA[--!strict
@@ -26442,7 +27076,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="261">
+        <Item class="ModuleScript" referent="262">
           <Properties>
             <string name="Name">Stage2</string>
             <string name="Source"><![CDATA[--!strict
@@ -26559,7 +27193,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="262">
+        <Item class="ModuleScript" referent="263">
           <Properties>
             <string name="Name">Stage3</string>
             <string name="Source"><![CDATA[--!strict
@@ -26632,7 +27266,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="263">
+        <Item class="ModuleScript" referent="264">
           <Properties>
             <string name="Name">Stage4</string>
             <string name="Source"><![CDATA[--!strict
@@ -26748,7 +27382,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="264">
+        <Item class="ModuleScript" referent="265">
           <Properties>
             <string name="Name">Stage5</string>
             <string name="Source"><![CDATA[--!strict
@@ -26825,7 +27459,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="265">
+        <Item class="ModuleScript" referent="266">
           <Properties>
             <string name="Name">Stage6</string>
             <string name="Source"><![CDATA[--!strict
@@ -26940,7 +27574,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="266">
+        <Item class="ModuleScript" referent="267">
           <Properties>
             <string name="Name">Stage7</string>
             <string name="Source"><![CDATA[--!strict
@@ -27055,7 +27689,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="267">
+        <Item class="ModuleScript" referent="268">
           <Properties>
             <string name="Name">Stage8</string>
             <string name="Source"><![CDATA[--!strict
@@ -27125,7 +27759,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="268">
+        <Item class="ModuleScript" referent="269">
           <Properties>
             <string name="Name">Stage9</string>
             <string name="Source"><![CDATA[--!strict
@@ -27240,7 +27874,7 @@ return {
           </Properties>
         </Item>
       </Item>
-      <Item class="Script" referent="269">
+      <Item class="Script" referent="270">
         <Properties>
           <string name="Name">TestHarness</string>
           <token name="RunContext">0</token>
@@ -27274,6 +27908,7 @@ local Doors = require(script.Parent.Doors)
 local SoundBus = require(script.Parent.SoundBus)
 local Hiding = require(script.Parent.Hiding)
 local Search = require(script.Parent.Search)
+local Objective = require(script.Parent.Objective)
 
 local R = { test = args.Test, finished = false, checks = {}, log = {}, errors = {}, info = {} }
 local t0 = os.clock()
@@ -28055,7 +28690,12 @@ local function core()
 	check("key indicator shows no key", kh0 and kh0.visible and kh0.text:find("0/", 1, true) ~= nil, kh0 and kh0.text)
 	local empty = nil
 	for _, sp in spotsZ do
-		if not sp.hasKey then
+		-- (물건은 상자가 아니라 서랍·뚜껑 칸에 들어 있다: 칸이 모두 빈 상자)
+		local any = false
+		for _, c in sp.comps do
+			any = any or c.hasKey
+		end
+		if not any then
 			empty = sp
 			break
 		end
@@ -28105,7 +28745,62 @@ local function core()
 		place(p, ks.front + Vector3.new(0, 3, 0))
 		task.wait(0.3)
 		local r3 = Search.toggle(p, ks, ki)
-		check("searching the right one finds the key (whole team)", r3 == "key" and ReplicatedStorage:GetAttribute("HasKey") == true, r3)
+		if Objective.active() then
+			-- 목표 "모아서 꽂기": 찾은 사람이 들고, 장치에 꽂아야 출구가 열린다
+			local st = Objective.state()
+			check("searching the right one gives the item to the finder", r3 == "key" and p:GetAttribute("Carry") == 1 and ReplicatedStorage:GetAttribute("HasKey") ~= true, r3 .. " carry " .. tostring(p:GetAttribute("Carry")))
+			check("socket shown on the map after the first item", ReplicatedStorage:GetAttribute("SocketPos") ~= nil and st.tile ~= nil, st.tile and table.concat(st.tile, ","))
+			-- 일반 모드: 잡혀도 들고 있다(목숨을 잃고 다시 시작)
+			ReplicatedStorage:SetAttribute("Difficulty", "Normal")
+			p:SetAttribute("Lives", 3)
+			Round.kill(p, "test")
+			task.wait(0.2)
+			check("normal mode: item kept after losing a life", p:GetAttribute("Carry") == 1 and Objective.state().dropped == 0, tostring(p:GetAttribute("Carry")) .. " dropped " .. Objective.state().dropped)
+			waitFor(function()
+				return p:GetAttribute("Status") == "Alive"
+			end, Config.Lives.RespawnDelay + 4)
+			-- 하드 모드: 잡히면 그 자리에 떨어뜨리고, 누구나 주울 수 있다
+			ReplicatedStorage:SetAttribute("Difficulty", "Hard")
+			p:SetAttribute("Lives", 3)
+			Round.kill(p, "test")
+			task.wait(0.2)
+			check("hard mode: item dropped where caught", p:GetAttribute("Carry") == 0 and Objective.state().dropped == 1, tostring(p:GetAttribute("Carry")) .. " dropped " .. Objective.state().dropped)
+			ReplicatedStorage:SetAttribute("Difficulty", Config.Objective.DefaultDifficulty)
+			waitFor(function()
+				return p:GetAttribute("Status") == "Alive"
+			end, Config.Lives.RespawnDelay + 4)
+			p:SetAttribute("Lives", 3)
+			local folder = workspace:FindFirstChild("Stage")
+			local dropPrompt: ProximityPrompt? = nil
+			for _, d in (folder and folder:GetDescendants() or {}) do
+				if d:IsA("ProximityPrompt") and d.Enabled and d.Parent and d.Parent.Parent and string.find(d.Parent.Parent.Name, "Dropped", 1, true) then
+					dropPrompt = d
+				end
+			end
+			check("dropped item has a pick-up prompt", dropPrompt ~= nil)
+			if dropPrompt then
+				local dp = (dropPrompt.Parent :: BasePart).Position
+				place(p, dp + Vector3.new(2, 3, 0), dp)
+				task.wait(0.3)
+				Objective.pickUpModel(p, (dropPrompt.Parent :: BasePart).Parent :: Model)
+				task.wait(0.2)
+				check("picking up the dropped item", p:GetAttribute("Carry") == 1 and Objective.state().dropped == 0, tostring(p:GetAttribute("Carry")))
+			end
+			-- 장치 없이(물건 없이) 꽂기 → 안 됨, 물건 들고 꽂기 → 출구 열림
+			local front = Objective.socketFront :: Vector3
+			place(p, front + Vector3.new(0, 3, 0), (Objective.state().prompt :: any).Parent.Position)
+			task.wait(0.3)
+			local heard0 = #SoundBus.recent
+			Objective.insert(p)
+			task.wait(0.2)
+			local heard = false
+			for k = heard0 + 1, #SoundBus.recent do
+				heard = heard or SoundBus.recent[k].kind == "Insert"
+			end
+			check("inserting into the socket opens the exit (and makes noise)", ReplicatedStorage:GetAttribute("HasKey") == true and ReplicatedStorage:GetAttribute("Keys") == 1 and p:GetAttribute("Carry") == 0 and heard, tostring(ReplicatedStorage:GetAttribute("Keys")))
+		else
+			check("searching the right one finds the key (whole team)", r3 == "key" and ReplicatedStorage:GetAttribute("HasKey") == true, r3)
+		end
 		task.wait(0.4)
 		local kh1 = ask(p, "keyHud")
 		check("key indicator shows the key", kh1 and kh1.text:find("출구로", 1, true) ~= nil, kh1 and kh1.text)
@@ -28661,6 +29356,15 @@ local function lobbyTest()
 	LobbyMod.act(p2, "start")
 	task.wait(0.8)
 	check("a non-host cannot start", Round.state == "Lobby", Round.state)
+	-- 난이도: 방장이 "난이도 일반" 버튼 → 하드(방 목록에 표시), 방장이 아니면 못 바꾼다, 시작하면 게임이 하드 모드
+	LobbyMod.act(p2, "hard", true)
+	task.wait(0.4)
+	check("a non-host cannot change difficulty", LobbyMod.rooms[id] and LobbyMod.rooms[id].hard == false)
+	task.wait(0.5)
+	ask(p1, "lobbyClick", "난이도 일반")
+	check("host picks hard mode", waitFor(function()
+		return LobbyMod.rooms[id] and LobbyMod.rooms[id].hard == true and string.find(tostring(ReplicatedStorage:GetAttribute("Rooms")), '"hard":true', 1, true) ~= nil
+	end, 5) ~= nil)
 	-- 방장이 시작
 	task.wait(0.5)
 	ask(p1, "lobbyClick", "시작")
@@ -28668,6 +29372,8 @@ local function lobbyTest()
 		return Round.state == "Playing" and Round.stageIndex == 1
 	end, 20)
 	check("host presses start: stage 1 begins", started ~= nil, Round.state)
+	check("the game runs in the room's difficulty (hard)", ReplicatedStorage:GetAttribute("Difficulty") == "Hard", ReplicatedStorage:GetAttribute("Difficulty"))
+	ReplicatedStorage:SetAttribute("Difficulty", Config.Objective.DefaultDifficulty)
 	local both = waitFor(function()
 		for _, q in { p1, p2 } do
 			if q:GetAttribute("Status") ~= "Alive" or not (q.Character and q.Character:FindFirstChild("HumanoidRootPart")) then
@@ -29059,6 +29765,14 @@ local function mapNav()
 		end
 		check(string.format("stage %d: player can walk start -> every search spot (%d, 2F %d)", i, n, upperSpots), #fails == 0 and n > 0, table.concat(fails, " "))
 		check(string.format("stage %d: monster can walk exit -> every search spot", i), #mfails == 0, table.concat(mfails, " "))
+		-- 목표 장치(무작위 자리): 시작에서 걸어갈 수 있고, 장치 앞에서 출구까지도 간다
+		local front = Objective.socketFront
+		if Config.Objective.On and Config.Objective.Chapters[i] then
+			local tile = Objective.socketTile
+			local s1 = if front then routeWalkable(player, false, nil, front + Vector3.new(0, 0.5, 0)) else "none"
+			local s2 = if front then routeWalkable(player, false, front + Vector3.new(0, 0.5, 0), exitPos) else "none"
+			check(string.format("stage %d: player can walk start -> socket -> exit (socket %s)", i, if tile then table.concat(tile, ",") else "-"), s1 == "Success" and s2 == "Success", s1 .. "/" .. s2)
+		end
 		local nodes = Round.info.nodes
 		local bad, upper = {}, 0
 		for k = 1, 12 do
@@ -30977,7 +31691,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="270">
+      <Item class="ModuleScript" referent="271">
         <Properties>
           <string name="Name">TestNetAudio</string>
           <string name="Source"><![CDATA[--!nonstrict
@@ -31278,7 +31992,7 @@ end
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="271">
+      <Item class="ModuleScript" referent="272">
         <Properties>
           <string name="Name">TestPropMesh</string>
           <string name="Source"><![CDATA[--!nonstrict
@@ -31531,7 +32245,7 @@ end
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="272">
+      <Item class="ModuleScript" referent="273">
         <Properties>
           <string name="Name">TestStuck</string>
           <string name="Source"><![CDATA[--!nonstrict
@@ -32038,13 +32752,13 @@ end
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="273">
+  <Item class="SoundService" referent="274">
     <Properties>
       <string name="Name">SoundService</string>
       <token name="AmbientReverb">11</token>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="274">
+  <Item class="StarterPlayer" referent="275">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <bool name="AutoJumpEnabled">false</bool>
@@ -32056,11 +32770,11 @@ end
       <float name="CharacterWalkSpeed">10</float>
       <bool name="EnableMouseLockOption">false</bool>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="275">
+    <Item class="StarterPlayerScripts" referent="276">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="ModuleScript" referent="276">
+      <Item class="ModuleScript" referent="277">
         <Properties>
           <string name="Name">Audio</string>
           <string name="Source"><![CDATA[--!strict
@@ -32698,7 +33412,7 @@ return Audio
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="277">
+      <Item class="ModuleScript" referent="278">
         <Properties>
           <string name="Name">CreatureAnim</string>
           <string name="Source"><![CDATA[--!strict
@@ -32891,11 +33605,11 @@ return CreatureAnim
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Folder" referent="278">
+      <Item class="Folder" referent="279">
         <Properties>
           <string name="Name">Creatures</string>
         </Properties>
-        <Item class="ModuleScript" referent="279">
+        <Item class="ModuleScript" referent="280">
           <Properties>
             <string name="Name">c10h</string>
             <string name="Source"><![CDATA[--!strict
@@ -33051,7 +33765,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="280">
+        <Item class="ModuleScript" referent="281">
           <Properties>
             <string name="Name">c10n</string>
             <string name="Source"><![CDATA[--!strict
@@ -33203,7 +33917,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="281">
+        <Item class="ModuleScript" referent="282">
           <Properties>
             <string name="Name">c1h</string>
             <string name="Source"><![CDATA[--!strict
@@ -33397,7 +34111,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="282">
+        <Item class="ModuleScript" referent="283">
           <Properties>
             <string name="Name">c1n</string>
             <string name="Source"><![CDATA[--!strict
@@ -33522,7 +34236,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="283">
+        <Item class="ModuleScript" referent="284">
           <Properties>
             <string name="Name">c2h</string>
             <string name="Source"><![CDATA[--!strict
@@ -33659,7 +34373,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="284">
+        <Item class="ModuleScript" referent="285">
           <Properties>
             <string name="Name">c2n</string>
             <string name="Source"><![CDATA[--!strict
@@ -33781,7 +34495,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="285">
+        <Item class="ModuleScript" referent="286">
           <Properties>
             <string name="Name">c3h</string>
             <string name="Source"><![CDATA[--!strict
@@ -33907,7 +34621,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="286">
+        <Item class="ModuleScript" referent="287">
           <Properties>
             <string name="Name">c3n</string>
             <string name="Source"><![CDATA[--!strict
@@ -34027,7 +34741,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="287">
+        <Item class="ModuleScript" referent="288">
           <Properties>
             <string name="Name">c4h</string>
             <string name="Source"><![CDATA[--!strict
@@ -34167,7 +34881,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="288">
+        <Item class="ModuleScript" referent="289">
           <Properties>
             <string name="Name">c4n</string>
             <string name="Source"><![CDATA[--!strict
@@ -34342,7 +35056,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="289">
+        <Item class="ModuleScript" referent="290">
           <Properties>
             <string name="Name">c5h</string>
             <string name="Source"><![CDATA[--!strict
@@ -34465,7 +35179,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="290">
+        <Item class="ModuleScript" referent="291">
           <Properties>
             <string name="Name">c5n</string>
             <string name="Source"><![CDATA[--!strict
@@ -34685,7 +35399,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="291">
+        <Item class="ModuleScript" referent="292">
           <Properties>
             <string name="Name">c6h</string>
             <string name="Source"><![CDATA[--!strict
@@ -34888,7 +35602,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="292">
+        <Item class="ModuleScript" referent="293">
           <Properties>
             <string name="Name">c6n</string>
             <string name="Source"><![CDATA[--!strict
@@ -35006,7 +35720,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="293">
+        <Item class="ModuleScript" referent="294">
           <Properties>
             <string name="Name">c7h</string>
             <string name="Source"><![CDATA[--!strict
@@ -35154,7 +35868,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="294">
+        <Item class="ModuleScript" referent="295">
           <Properties>
             <string name="Name">c7n</string>
             <string name="Source"><![CDATA[--!strict
@@ -35213,7 +35927,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="295">
+        <Item class="ModuleScript" referent="296">
           <Properties>
             <string name="Name">c8h</string>
             <string name="Source"><![CDATA[--!strict
@@ -35340,7 +36054,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="296">
+        <Item class="ModuleScript" referent="297">
           <Properties>
             <string name="Name">c8n</string>
             <string name="Source"><![CDATA[--!strict
@@ -35477,7 +36191,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="297">
+        <Item class="ModuleScript" referent="298">
           <Properties>
             <string name="Name">c9h</string>
             <string name="Source"><![CDATA[--!strict
@@ -35637,7 +36351,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="298">
+        <Item class="ModuleScript" referent="299">
           <Properties>
             <string name="Name">c9n</string>
             <string name="Source"><![CDATA[--!strict
@@ -35744,7 +36458,7 @@ return M
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="299">
+      <Item class="ModuleScript" referent="300">
         <Properties>
           <string name="Name">DoppelFx</string>
           <string name="Source"><![CDATA[--!strict
@@ -35952,7 +36666,7 @@ return DoppelFx
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="300">
+      <Item class="ModuleScript" referent="301">
         <Properties>
           <string name="Name">JumpScare</string>
           <string name="Source"><![CDATA[--!strict
@@ -36644,7 +37358,7 @@ return JumpScare
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="301">
+      <Item class="ModuleScript" referent="302">
         <Properties>
           <string name="Name">KeyHUD</string>
           <string name="Source"><![CDATA[--!strict
@@ -36708,8 +37422,17 @@ local function refresh()
 	local has = ReplicatedStorage:GetAttribute("HasKey") == true
 	local found = (ReplicatedStorage:GetAttribute("Keys") :: number?) or 0
 	local need = (ReplicatedStorage:GetAttribute("KeysNeeded") :: number?) or 1
-	-- (팀 공유: 누가 찾든 같은 수)
-	label.Text = if has then string.format("열쇠  %d/%d — 출구로", found, need) else string.format("열쇠  %d/%d", found, need)
+	local item = ReplicatedStorage:GetAttribute("ObjItem") :: string?
+	if item then
+		-- 목표 "모아서 꽂기": 꽂은 수(팀) · 내가 들고 있는 수
+		local carry = (player:GetAttribute("Carry") :: number?) or 0
+		local socket = (ReplicatedStorage:GetAttribute("ObjSocket") :: string?) or "장치"
+		label.Text = if has then string.format("%s  %d/%d 꽂음 — 출구로", item, found, need)
+			else string.format("%s  %d/%d 꽂음", item, found, need) .. (if carry > 0 then string.format(" · 들고 있음 %d → %s", carry, socket) else "")
+	else
+		-- (팀 공유: 누가 찾든 같은 수)
+		label.Text = if has then string.format("열쇠  %d/%d — 출구로", found, need) else string.format("열쇠  %d/%d", found, need)
+	end
 	label.TextColor3 = if has then Color3.fromRGB(235, 235, 235) else Color3.fromRGB(140, 140, 140)
 	-- 목숨: 남은 것은 ♥, 잃은 것은 ♡
 	local lives = (player:GetAttribute("Lives") :: number?) or Config.Lives.PerStage
@@ -36768,11 +37491,12 @@ function KeyHUD.requestHint()
 end
 local function refreshHint()
 	local shown = ReplicatedStorage:GetAttribute("KeyHintPos") ~= nil and ReplicatedStorage:GetAttribute("HasKey") ~= true
+	local what = (ReplicatedStorage:GetAttribute("ObjItem") :: string?) or "열쇠"
 	if KeyHUD.hintAvailable() then
-		hintLabel.Text = if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then "힌트 버튼 — 목숨 1개로 마지막 열쇠 위치 보기" else "H — 목숨 1개로 마지막 열쇠 힌트 보기"
+		hintLabel.Text = if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then ("힌트 버튼 — 목숨 1개로 마지막 " .. what .. " 위치 보기") else ("H — 목숨 1개로 마지막 " .. what .. " 힌트 보기")
 		hintLabel.Visible = true
 	elseif shown and playing() then
-		hintLabel.Text = "마지막 열쇠 위치가 지도(Q)에 표시됨"
+		hintLabel.Text = "마지막 " .. what .. " 위치가 지도(Q)에 표시됨"
 		hintLabel.Visible = true
 	else
 		hintLabel.Visible = false
@@ -36791,7 +37515,7 @@ function KeyHUD.state()
 	return { visible = gui.Enabled, text = label.Text, lives = livesLabel.Text, safe = safeLabel.Visible, hint = hintLabel.Visible and hintLabel.Text or nil }
 end
 
-for _, a in { "HasKey", "Keys", "KeysNeeded", "Mode", "RoundState" } do
+for _, a in { "HasKey", "Keys", "KeysNeeded", "Mode", "RoundState", "ObjItem", "ObjSocket" } do
 	ReplicatedStorage:GetAttributeChangedSignal(a):Connect(refresh)
 	ReplicatedStorage:GetAttributeChangedSignal(a):Connect(refreshHint)
 end
@@ -36799,13 +37523,14 @@ player:GetAttributeChangedSignal("Status"):Connect(refreshHint)
 player:GetAttributeChangedSignal("Lives"):Connect(refreshHint)
 refreshHint()
 player:GetAttributeChangedSignal("Lives"):Connect(refresh)
+player:GetAttributeChangedSignal("Carry"):Connect(refresh)
 refresh()
 
 return KeyHUD
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="302">
+      <Item class="ModuleScript" referent="303">
         <Properties>
           <string name="Name">LobbyUI</string>
           <string name="Source"><![CDATA[--!strict
@@ -36839,7 +37564,7 @@ local panel = Instance.new("Frame")
 panel.Name = "Panel"
 panel.AnchorPoint = Vector2.new(1, 0.5)
 panel.Position = UDim2.new(1, -24, 0.5, 0)
-panel.Size = UDim2.fromOffset(460, 420)
+panel.Size = UDim2.fromOffset(560, 420) -- (방장 버튼 다섯: 나가기·시작·친구만·난이도·친구 초대)
 panel.BackgroundColor3 = Color3.new(0, 0, 0)
 panel.BackgroundTransparency = 0.15
 panel.BorderSizePixel = 0
@@ -36981,7 +37706,7 @@ local function render()
 		t.TextColor3 = if r.id == myId then WHITE else GREY
 		t.TextXAlignment = Enum.TextXAlignment.Left
 		t.TextTruncate = Enum.TextTruncate.AtEnd
-		t.Text = string.format("방 %d · %s · %d/%d%s%s", r.id, r.host, #r.names, r.max, if r.friendsOnly then " · 친구만" else "", if r.started then " · 시작 중" else "")
+		t.Text = string.format("방 %d · %s · %d/%d · %s%s%s", r.id, r.host, #r.names, r.max, if r.hard then "하드" else "일반", if r.friendsOnly then " · 친구만" else "", if r.started then " · 시작 중" else "")
 		t.Parent = row
 		if r.id ~= myId and not r.started and #r.names < r.max then
 			local b = button(row, "참가 " .. r.id, 78, function()
@@ -37014,6 +37739,11 @@ local function render()
 			local fo = mine.friendsOnly == true
 			button(bar, if fo then "친구만 끄기" else "친구만 켜기", 110, function()
 				LobbyUI.act("friendsOnly", not fo)
+			end)
+			-- 난이도: 일반 = 잡혀도 들고 있던 물건을 지킨다, 하드 = 잡히면 그 자리에 떨어뜨린다
+			local hard = mine.hard == true
+			button(bar, if hard then "난이도 하드" else "난이도 일반", 100, function()
+				LobbyUI.act("hard", not hard)
 			end)
 		else
 			local w = Instance.new("TextLabel")
@@ -37112,7 +37842,7 @@ return LobbyUI
 ]]></string>
         </Properties>
       </Item>
-      <Item class="LocalScript" referent="303">
+      <Item class="LocalScript" referent="304">
         <Properties>
           <string name="Name">Main</string>
           <string name="Source"><![CDATA[--!strict
@@ -37436,7 +38166,8 @@ MobileUI.onInteract = function()
 	local pr = shownPrompt
 	if pr then
 		pr:InputHoldBegin()
-		task.delay(0.1, function()
+		-- (꾹 눌러야 하는 것(장치에 꽂기)은 그 시간만큼 누르고 있는다)
+		task.delay(pr.HoldDuration + 0.1, function()
 			pr:InputHoldEnd()
 		end)
 	end
@@ -37538,6 +38269,28 @@ RoundEvent.OnClientEvent:Connect(function(kind: string, data: any)
 		local who = if data.userId == player.UserId then "열쇠를 찾았다" else (data.by .. " 님이 열쇠를 찾았다")
 		local found, need = data.found or 1, data.need or 1
 		UI.hint(string.format("%s (%d/%d)", who, found, need) .. (if found >= need then " — 이제 출구가 열린다" else string.format(" — 남은 열쇠 %d개", need - found)), 5)
+	elseif kind == "ItemFound" then
+		-- 목표 "모아서 꽂기": 찾은 사람이 든다
+		local mine = data.userId == player.UserId
+		local who = if mine then (data.item .. "을(를) 찾았다") else (data.by .. " 님이 " .. data.item .. "을(를) 찾았다")
+		local rest = (data.need or 1) - (data.found or 1)
+		UI.hint(string.format("%s (%d/%d)", who, data.found or 1, data.need or 1)
+			.. (if mine then (" — " .. (data.socketE or "장치에") .. " 꽂아야 한다, 지도(Q)에 표시됨") else "")
+			.. (if rest > 0 then string.format(" · 남은 %s %d개", data.item, rest) else ""), 6)
+	elseif kind == "ItemInserted" then
+		local who = if data.userId == player.UserId then "꽂았다" else (data.by .. " 님이 꽂았다")
+		UI.hint(string.format("%s %s (%d/%d)", data.item or "", who, data.placed or 0, data.need or 0), 4)
+	elseif kind == "ObjectiveDone" then
+		UI.hint((data.text or "출구가 열렸다") .. " — 출구로!", 6)
+	elseif kind == "ObjNeed" then
+		UI.hint("꽂을 " .. (data.item or "물건") .. "이(가) 없다 — 상자나 서랍에서 찾아야 한다", 3)
+	elseif kind == "ItemDropped" then
+		local who = if data.userId == player.UserId then "들고 있던" else ((data.by or "") .. " 님이 들고 있던")
+		UI.hint(string.format("%s %s %d개가 그 자리에 떨어졌다", who, data.item or "물건", data.count or 1), 4)
+	elseif kind == "ItemPicked" then
+		if data.userId == player.UserId then
+			UI.hint(string.format("%s을(를) 주웠다 (들고 있음 %d)", data.item or "물건", data.carry or 1), 3)
+		end
 	elseif kind == "SearchResult" then
 		local t = if data.result == "searching" then "뒤지는 중…" elseif data.result == "empty" then "비어 있다" else "이미 뒤진 곳이다"
 		UI.hint(t, if data.result == "searching" then 1 else 2)
@@ -37551,7 +38304,12 @@ RoundEvent.OnClientEvent:Connect(function(kind: string, data: any)
 	elseif kind == "ExitLocked" then
 		local found = (ReplicatedStorage:GetAttribute("Keys") :: number?) or 0
 		local need = (ReplicatedStorage:GetAttribute("KeysNeeded") :: number?) or 1
-		UI.hint(string.format("출구가 잠겨 있다 — 열쇠 %d/%d, 상자나 서랍에서 %d개 더 찾아야 한다", found, need, need - found), 3)
+		local item = ReplicatedStorage:GetAttribute("ObjItem") :: string?
+		if item then
+			UI.hint(string.format("출구가 잠겨 있다 — %s %d/%d 꽂음, %s %s 다 꽂아야 열린다", item, found, need, (ReplicatedStorage:GetAttribute("ObjSocketE") :: string?) or "장치에", (ReplicatedStorage:GetAttribute("ObjItemO") :: string?) or item), 4)
+		else
+			UI.hint(string.format("출구가 잠겨 있다 — 열쇠 %d/%d, 상자나 서랍에서 %d개 더 찾아야 한다", found, need, need - found), 3)
+		end
 	elseif kind == "RoomMsg" then
 		LobbyUI.message(data.text)
 	elseif kind == "RoomStarting" then
@@ -38327,7 +39085,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="304">
+      <Item class="ModuleScript" referent="305">
         <Properties>
           <string name="Name">MapView</string>
           <string name="Source"><![CDATA[--!strict
@@ -38424,7 +39182,7 @@ look.ZIndex = 2
 look.Visible = false
 look.Parent = canvas
 do
-	local CONE = Color3.fromRGB(226, 75, 74)
+	local CONE = Color3.fromRGB(255, 255, 255) -- (흰색: 사용자 요청)
 	local HALF = 35 -- 원뿔 반각(도)
 	local RAYS = 15
 	for k = 0, RAYS - 1 do
@@ -38469,6 +39227,8 @@ local exitMark = square(Color3.new(1, 1, 1), 8, 2)
 -- 마지막 열쇠 힌트(노란 마름모): ReplicatedStorage 속성 KeyHintPos(팀 공유)
 local keyMark = square(Color3.fromRGB(239, 190, 70), 11, 4)
 keyMark.Rotation = 45
+-- 목표 장치(꽂는 곳): ReplicatedStorage 속성 SocketPos(첫 물건을 찾으면 팀 공유). 다 꽂으면 지운다
+local socketMark = square(Color3.fromRGB(120, 200, 235), 12, 4)
 
 local title = Instance.new("TextLabel")
 title.BackgroundTransparency = 1
@@ -38727,6 +39487,13 @@ RunService.RenderStepped:Connect(function()
 	end
 	floorLabel.Text = if hasUpper then viewFloor .. "층" else ""
 	exitMark.BackgroundTransparency = if exitFloor == viewFloor then 0 else 1
+	local sp = ReplicatedStorage:GetAttribute("SocketPos")
+	if typeof(sp) == "Vector3" and ReplicatedStorage:GetAttribute("HasKey") ~= true and myFloor(sp.Y) == viewFloor then
+		socketMark.Position = UDim2.fromScale(sp.X / (W * T), sp.Z / (H * T))
+		socketMark.Visible = true
+	else
+		socketMark.Visible = false
+	end
 	local kp = ReplicatedStorage:GetAttribute("KeyHintPos")
 	if typeof(kp) == "Vector3" and ReplicatedStorage:GetAttribute("HasKey") ~= true and myFloor(kp.Y) == viewFloor then
 		keyMark.Position = UDim2.fromScale(kp.X / (W * T), kp.Z / (H * T))
@@ -38772,7 +39539,7 @@ return Map
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="305">
+      <Item class="ModuleScript" referent="306">
         <Properties>
           <string name="Name">Mates</string>
           <string name="Source"><![CDATA[--!strict
@@ -38865,7 +39632,7 @@ return Mates
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="306">
+      <Item class="ModuleScript" referent="307">
         <Properties>
           <string name="Name">MobileUI</string>
           <string name="Source"><![CDATA[--!strict
@@ -39123,7 +39890,7 @@ return MobileUI
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="307">
+      <Item class="ModuleScript" referent="308">
         <Properties>
           <string name="Name">MonsterAnim</string>
           <string name="Source"><![CDATA[--!strict
@@ -40010,7 +40777,7 @@ return Anim
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="308">
+      <Item class="ModuleScript" referent="309">
         <Properties>
           <string name="Name">Movement</string>
           <string name="Source"><![CDATA[--!strict
@@ -40112,7 +40879,7 @@ return Movement
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="309">
+      <Item class="ModuleScript" referent="310">
         <Properties>
           <string name="Name">NetStat</string>
           <string name="Source"><![CDATA[--!strict
@@ -40140,7 +40907,7 @@ return NetStat
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="310">
+      <Item class="ModuleScript" referent="311">
         <Properties>
           <string name="Name">Perf</string>
           <string name="Source"><![CDATA[--!strict
@@ -40260,7 +41027,7 @@ return Perf
 ]]></string>
         </Properties>
       </Item>
-      <Item class="LocalScript" referent="311">
+      <Item class="LocalScript" referent="312">
         <Properties>
           <string name="Name">RbxCharacterSounds</string>
           <string name="Source"><![CDATA[-- 기본 캐릭터 소리(RbxCharacterSounds)를 대체한다: 같은 이름의 빈 스크립트를 두면 Roblox 기본 발소리가 꺼진다.
@@ -40268,7 +41035,7 @@ return Perf
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="312">
+      <Item class="ModuleScript" referent="313">
         <Properties>
           <string name="Name">Reveal</string>
           <string name="Source"><![CDATA[--!strict
@@ -40533,7 +41300,7 @@ return Reveal
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="313">
+      <Item class="ModuleScript" referent="314">
         <Properties>
           <string name="Name">RigAnim</string>
           <string name="Source"><![CDATA[--!strict
@@ -41159,7 +41926,7 @@ return RigAnim
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="314">
+      <Item class="ModuleScript" referent="315">
         <Properties>
           <string name="Name">SearchLook</string>
           <string name="Source"><![CDATA[--!strict
@@ -41254,7 +42021,7 @@ return SearchLook
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="315">
+      <Item class="ModuleScript" referent="316">
         <Properties>
           <string name="Name">SonarLines</string>
           <string name="Source"><![CDATA[--!strict
@@ -41903,7 +42670,7 @@ return Lines
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="316">
+      <Item class="ModuleScript" referent="317">
         <Properties>
           <string name="Name">SonarPulses</string>
           <string name="Source"><![CDATA[--!strict
@@ -42645,7 +43412,7 @@ return Pulses
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="317">
+      <Item class="ModuleScript" referent="318">
         <Properties>
           <string name="Name">SonarWorld</string>
           <string name="Source"><![CDATA[--!strict
@@ -43260,7 +44027,7 @@ return World
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="318">
+      <Item class="ModuleScript" referent="319">
         <Properties>
           <string name="Name">SpriteAnim</string>
           <string name="Source"><![CDATA[--!strict
@@ -43459,7 +44226,7 @@ return SpriteAnim
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="319">
+      <Item class="ModuleScript" referent="320">
         <Properties>
           <string name="Name">UI</string>
           <string name="Source"><![CDATA[--!strict
@@ -43691,7 +44458,7 @@ return UI
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="320">
+  <Item class="Workspace" referent="321">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>

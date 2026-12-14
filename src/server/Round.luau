@@ -16,6 +16,7 @@ local Monster = require(script.Parent.Monster)
 local Rejoin = require(script.Parent.Rejoin)
 local Hiding = require(script.Parent.Hiding)
 local Search = require(script.Parent.Search)
+local Objective = require(script.Parent.Objective)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local RoundEvent = Remotes:WaitForChild("RoundEvent") :: RemoteEvent
@@ -192,7 +193,7 @@ function Round.inSafe(pos: Vector3): boolean
 end
 Monster.isSafe = Round.inSafe
 
-local function buildLayout(layout: any, label: string)
+local function buildLayout(layout: any, label: string, stageId: number?)
 	if stageFolder then
 		stageFolder:Destroy()
 		stageFolder = nil
@@ -265,6 +266,22 @@ local function buildLayout(layout: any, label: string)
 			end
 		end
 	end
+	-- 목표 "모아서 꽂기": 장치(무작위 자리) + 꽂힐·떨어질 물건. 음파 렌더러가 스테이지를 받기 전에 지어야 보인다
+	do
+		local avoid = {}
+		local cl = if label ~= "lobby" then Round.chapterCreatures() else nil
+		local hm = ReplicatedStorage.Shared:FindFirstChild("CreatureHomes")
+		if cl and hm then
+			local homes = require(hm) :: any
+			for _, e in cl do
+				local h = e.sub and homes[e.id]
+				if h and h.rect then
+					table.insert(avoid, { h.rect[1] - 1, h.rect[2] - 1, h.rect[3] - 1, h.rect[4] - 1 }) -- (1부터 → 0부터)
+				end
+			end
+		end
+		Objective.build(folder, if label ~= "lobby" then layout else nil, info, if label ~= "lobby" then stageId else nil, avoid)
+	end
 	folder.Parent = workspace
 	stageFolder = folder
 	Round.info = info
@@ -275,7 +292,7 @@ end
 function Round.buildStage(i: number)
 	local layout = stageModule(i)
 	assert(layout, "stage module missing: " .. tostring(i))
-	buildLayout(layout, "stage " .. i)
+	buildLayout(layout, "stage " .. i, (stageDef(i) or {}).Id or i)
 end
 
 local function nextSpawn(): CFrame
@@ -848,6 +865,7 @@ function Round.startStage(i: number)
 	Round.state = "Playing"
 	ReplicatedStorage:SetAttribute("RoundState", "Playing")
 	Search.assignKey((Round.info :: Builder.StageInfo).spawns[1].Position)
+	Objective.start()
 	RoundEvent:FireAllClients("Start", { stage = i, name = def.Name })
 	Round.spawnMonsters(def.Monsters)
 	note("start " .. i)
@@ -1053,6 +1071,7 @@ function Round.enterLobby()
 	buildLayout(require(script.Parent.Stages.Lobby) :: any, "lobby")
 	ReplicatedStorage:SetAttribute("HasKey", false)
 	ReplicatedStorage:SetAttribute("Keys", 0)
+	Objective.clear()
 	ReplicatedStorage:SetAttribute("StageIndex", 0)
 	ReplicatedStorage:SetAttribute("StageName", "로비")
 	ReplicatedStorage:SetAttribute("RoundId", Round.roundId)
