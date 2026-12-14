@@ -31,11 +31,14 @@ const CFG = {
   k5h1: { mod: 'set2/d5h', name: '길잡이', budget: 384, walk: {}, chase: { point: 1 }, attack: { point: 1, eye: 1, walk: 0.5 }, stride: 3.4 },
   k5h2: { mod: 'set1/c5h', name: '나선', budget: 352, walk: {}, chase: { twist: 1.7 }, attack: { twist: 2.0, walk: 0.5 }, stride: 3.2 },
   k5s1: { mod: 'set1/c5n', name: '웅크린 것', budget: 352, walk: {}, chase: {}, attack: { jawDrop: 1.4, walk: 0.5 }, stride: 2.4 },
-  k5s2: { mod: 'set2/d5n', name: '끼인 것', budget: 352, phase: 'turn', walk: {}, chase: {}, attack: { turn: 0.06, jaw: 1 }, stride: 4.0 },
+  k5s2: { mod: 'set2/d5n', name: '끼인 것', budget: 352, phase: 'turn', walk: {}, chase: {}, attack: { turn: 0.06, jaw: 1 }, stride: 4.0, partOf: { P1: [46] } // (입 위로 늘어진 머리카락이 이빨·배와 한 메시로 붙어 찢김 → 머리카락을 따로)
+   },
   k5s3: { mod: 'set4/f5n', name: '청음귀', budget: 352, walk: { listen: 0.6 }, chase: { listen: 1, low: 0.5 }, attack: { listen: 1, low: 1, walk: 0.5 }, stride: 2.4 },
   // 6장 메인: 무도회 / 벨보이 / 지배인, 6장 서브: 여행가방 / 반쪽 / 욕조 / 젖은 투숙객
   k6h1: { mod: 'set2/d6n', name: '무도회', budget: 300, maxBones: 480, motion: { finger: 0 }, // (허리를 두른 손 9개는 치마를 쥐고 있음 → 손가락 뼈 대신 다리 24개에 뼈를 씀)
-    walk: {}, chase: {}, attack: { spin: 0.22, bow: 1 }, stride: 2.0 },
+    walk: {}, chase: {}, attack: { spin: 0.22, bow: 1 }, stride: 2.0,
+    // (이웃 다리 허벅지가 한 메시로 붙어 다리마다 박자가 다른 무릎 물결에 사이 면이 찢겨 흰 조각 → 다리 24개를 따로)
+    partOf: { P1: [0, 1, 2, 3, 4, 5, 6, 7], P2: [8, 9, 10, 11, 12, 13, 14, 15], P3: [16, 17, 18, 19, 20, 21, 22, 23], P4: [24, 25, 26, 27, 28, 29, 30, 31], P5: [32, 33, 34, 35, 36, 37, 38, 39], P6: [40, 41, 42, 43, 44, 45, 46, 47], P7: [48, 49, 50, 51, 52, 53, 54, 55], P8: [56, 57, 58, 59, 60, 61, 62, 63], P9: [64, 65, 66, 67, 68, 69, 70, 71], P10: [72, 73, 74, 75, 76, 77, 78, 79], P11: [80, 81, 82, 83, 84, 85, 86, 87], P12: [88, 89, 90, 91, 92, 93, 94, 95], P13: [96, 97, 98, 99, 100, 101, 102, 103], P14: [104, 105, 106, 107, 108, 109, 110, 111], P15: [112, 113, 114, 115, 116, 117, 118, 119], P16: [120, 121, 122, 123, 124, 125, 126, 127], P17: [128, 129, 130, 131, 132, 133, 134, 135], P18: [136, 137, 138, 139, 140, 141, 142, 143], P19: [144, 145, 146, 147, 148, 149, 150, 151], P20: [152, 153, 154, 155, 156, 157, 158, 159], P21: [160, 161, 162, 163, 164, 165, 166, 167], P22: [168, 169, 170, 171, 172, 173, 174, 175], P23: [176, 177, 178, 179, 180, 181, 182, 183], P24: [184, 185, 186, 187, 188, 189, 190, 191] } },
   k6h2: { mod: 'set4/f6h', name: '벨보이', budget: 300, walk: { offer: 0, bow: 8 }, chase: { offer: 0.4, bow: 10, tilt: -8 }, attack: { bow: 30, offer: 1, tilt: 26 }, stride: 3.0 },
   k6h3: { mod: 'set1/c6h', name: '지배인', budget: 300, walk: {}, chase: { flare: 1.1 }, attack: { flare: 1.1, headRoll: 30, walk: 0.5 }, stride: 2.6 },
   k6s1: { mod: 'set1/c6n', name: '여행가방', budget: 300, phase: 'hop', walk: { open: 98, jaw: 34, tilt: -8 }, chase: { open: 105, jaw: 40, tilt: -14 }, attack: { open: 105, hop: 0.9, jaw: 40, tilt: -14 }, stride: 2.5, partOf: { P1: [32, 33, 34, 35, 36, 37, 38, 39], P2: [40, 41, 42, 43, 44, 45, 46, 47] } }, // (무릎이 가방 옆면에 닿아 붙어 뛸 때 찢김 → 다리 둘을 따로)
@@ -43,7 +46,7 @@ const CFG = {
   k6s3: { mod: 'set3/e6n', name: '욕조', budget: 300, walk: { rise: 0.6 }, chase: { rise: 1 }, attack: { rise: 1, walk: 0.35, jaw: 56 }, stride: 2.6, side: { C: [2] }, partOf: { P1: [41,42,43,44,45,46,47,48], P2: [49,50,51,52,53,54,55,56], P3: [57,58,59,60,61,62,63,64], P4: [65,66,67,68,69,70,71,72] } }, // (물에서 솟은 손 넷은 물면과 따로: 손이 움직일 때 물면이 찢어지지 않게)
   k6s4: { mod: 'set4/f6n', name: '젖은 투숙객', budget: 300, walk: {}, chase: { lift: 0.5 }, attack: { walk: 0.6, hump: 1.4, jaw: 30 }, stride: 2.4 },
   // 7장 메인: 복도 끝 그 애 / 걸상 / 저요, 7장 서브: 인체모형 / 판서 / 풍금
-  k7h1: { mod: 'set4/f7h', name: '복도 끝 그 애', budget: 300, walk: { tilt: 46 }, chase: { tilt: 38, jaw: 14, hairLen: 1.1 }, attack: { walk: 0.3, tilt: 38, jaw: 14, hairLen: 1.1, headYaw: -24 }, stride: 2.6 },
+  k7h1: { mod: 'set4/f7h', name: '복도 끝 그 애', budget: 300, walk: { tilt: 46 }, chase: { tilt: 38, jaw: 14, hairLen: 1.1 }, attack: { walk: 0.3, tilt: 38, jaw: 14, hairLen: 1.1, headYaw: -24 }, stride: 2.6, partOf: { P1: [10, 11, 12, 13, 14, 15, 16, 17, 18], P2: [19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30] } }, // (치마에 얹은 손가락이 치마와 한 메시로 붙어 추격 때 찢김 → 팔 둘을 따로, 가방은 쥔 팔에)
   k7h2: { mod: 'set1/c7h', name: '걸상', budget: 300, walk: {}, chase: { jaw: 42 }, attack: { walk: 0.7, jaw: 42 }, stride: 3.0 },
   k7h3: { mod: 'set1/c7n', name: '저요', budget: 300,  phase: 'roll', walk: { jaw: 46 }, chase: { jaw: 46 }, attack: { jaw: 60 }, stride: 3.0 },
   k7s1: { mod: 'set3/e7h', name: '인체모형', budget: 300, walk: { panel: 0.1 }, chase: { jaw: 48 }, attack: { walk: 0.6, jaw: 48, panel: 0.5 }, stride: 3.0 },
@@ -53,7 +56,8 @@ const CFG = {
   k7h4: { mod: 'set1/c8h', name: '술래', budget: 300, walk: {}, chase: { peek: 0.42, nod: -4 }, attack: { walk: 0.6, peek: 0.42, nod: -4 }, stride: 3.0, partOf: { P1: [25, 26, 27, 28, 29, 30, 31], P2: [32, 33, 34, 35, 36, 37, 38], P3: [39, 40, 41, 42, 43, 44, 45], P4: [46, 47, 48, 49, 50, 51, 52] } }, // (8장 디자인을 7장 학교 메인으로)
   // 8장 메인: 토끼 / 토끼 선생님 / 미끄럼틀, 8장 서브: 누더기 / 흔들말 / 모빌 / 큰 인형
   k8h1: { mod: 'set2/d8h', name: '토끼', budget: 300, walk: {}, chase: { ear: 1 }, attack: { walk: 0.6, hug: 1, mouth: 1 }, stride: 2.8 },
-  k8h2: { mod: 'set4/f8h', name: '토끼 선생님', budget: 300, walk: {}, chase: { nod: -4, tilt: -8 }, attack: { walk: 0.6, nod: -4, tilt: -8 }, stride: 3.0 },
+  k8h2: { mod: 'set4/f8h', name: '토끼 선생님', budget: 300, walk: {}, chase: { nod: -4, tilt: -8 }, attack: { walk: 0.6, nod: -4, tilt: -8 }, stride: 3.0, partOf: { P1: [28, 29, 30, 34, 35, 36, 37, 38, 39], P2: [31, 32, 33, 40, 41, 42, 43, 44, 45] } // (치마에 얹은 손가락이 치마와 한 메시로 붙어 추격 때 찢김 → 팔 둘을 따로)
+   },
   k8h3: { mod: 'set3/e8n', name: '미끄럼틀', budget: 300, walk: { gape: 0.7 }, chase: { gape: 0.5 }, attack: { walk: 0.4, gape: 1 }, stride: 3.0 },
   k8s1: { mod: 'set3/e8h', name: '누더기', budget: 300, walk: {}, chase: { jaw: 30 }, attack: { walk: 0.6, jaw: 54 }, stride: 2.6 },
   k8s2: { mod: 'set2/d8n', name: '흔들말', budget: 300, phase: 'rock', phaseAmp: 13, walk: {}, chase: { jaw: 20 }, attack: { rock: 13, jaw: 34 }, stride: 2.5 },

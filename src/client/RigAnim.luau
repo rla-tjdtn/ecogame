@@ -18,6 +18,7 @@ type Body = {
 	model: Model,
 	root: BasePart,
 	R: any,
+	fx: any,
 	C: Compiled,
 	bones: { Bone },
 	hip: number,
@@ -30,7 +31,7 @@ type Body = {
 	attackW: number,
 	idleT: number,
 	idleRate: number,
-	stat: { frames: number, steps: number, bones: number, err: string?, chaseMax: number? },
+	stat: { frames: number, steps: number, bones: number, err: string?, chaseMax: number?, sounds: number? },
 	look: { { ks: { number }, pivot: Vector3 } }?,
 	lookSet: { [number]: boolean }?,
 	lookM: { [number]: CFrame },
@@ -42,6 +43,9 @@ type Body = {
 }
 local bodies: { [Model]: Body } = {}
 
+-- 괴물마다 발이 땅에 닿는 박자(game-fx.js): { walk = {{박자, 세기}}, chase = ... }. 빈 목록 = 떠다님(발소리 없음)
+local DEFAULT_STEPS = { { 0, 0.7 }, { 0.5, 0.7 } } -- (자료 없는 괴물: 예전처럼 반 주기마다)
+local CreatureFx = require(ReplicatedStorage.Shared:WaitForChild("CreatureFx")) :: any
 local function rigData(id: string): any
 	local folder = ReplicatedStorage.Shared:FindFirstChild("CreatureRigs")
 	local ms = folder and folder:FindFirstChild(id)
@@ -259,6 +263,7 @@ local function build(model: Model): Body?
 		model = model,
 		root = root,
 		R = R,
+		fx = CreatureFx[id] or CreatureFx[(string.gsub(id, "%l$", ""))],
 		bones = bones,
 		hip = (model:GetAttribute("Hip") :: number?) or 2,
 		phase = math.random(),
@@ -296,6 +301,7 @@ end
 -- 시선: 머리 뼈들을 머리 중심(지금 자세로 움직인 자리)을 축으로 대상 쪽으로 돌린다. 좌우 ±55°, 위아래 ±22°, 부드럽게 따라간다
 local UP = Vector3.yAxis
 local MAXYAW, MAXPITCH = math.rad(55), math.rad(22)
+local LOOK_ON = false
 local function applyLook(b: Body, target: Vector3?, w: number, rate: number, dt: number)
 	local looks = b.look :: { { ks: { number }, pivot: Vector3 } }
 	local bones, M = b.bones, b.lookM
@@ -380,10 +386,27 @@ local function update(b: Body, dt: number)
 	if not frozen then
 		b.phase = (b.phase + speed * dt / (R.stride * 2)) % 1
 	end
-	if speed > 0.5 and not frozen and ((before < 0.5 and b.phase >= 0.5) or b.phase < before) then
-		b.stat.steps += 1
-		if RigAnim.onStep then
-			RigAnim.onStep(b.model, b.root.Position + Vector3.new(0, -(b.hip + 1), 0), math.clamp(speed / 10, 0.3, 1.4))
+	if speed > 0.5 and not frozen then
+		local after = b.phase
+		local wrapped = after < before
+		if (before < 0.5 and after >= 0.5) or wrapped then
+			b.stat.steps += 1 -- (걸음 주기 반 바퀴마다: 몸 움직임 시험용)
+		end
+		-- 발소리: 이 괴물 발이 실제로 땅에 닿는 박자마다(다리 수·뛰기·끌기에 맞게), 세기는 내딛는 높이 × 속도
+		local fx = b.fx
+		local list = if fx then (if b.chaseW > 0.5 then fx.chase else fx.walk) else nil
+		if list == nil then
+			list = DEFAULT_STEPS
+		end
+		if RigAnim.onStep and #list > 0 then
+			local base = math.clamp(speed / 10, 0.3, 1.4)
+			for _, e in list do
+				local p = e[1]
+				if (if wrapped then (p > before or p <= after) else (p > before and p <= after)) then
+					b.stat.sounds = (b.stat.sounds or 0) + 1
+					RigAnim.onStep(b.model, b.root.Position + Vector3.new(0, -(b.hip + 1), 0), base * (0.55 + 0.45 * e[2]))
+				end
+			end
 		end
 	end
 	b.idleT = (b.idleT + dt * b.idleRate) % 1
@@ -395,7 +418,8 @@ local function update(b: Body, dt: number)
 	-- 거리별 갱신 간격(멀면 뼈를 덜 자주): 15 스터드 안 매 프레임, 15 밖 2프레임, 70 밖 3프레임, 140 밖 멈춤
 	local cam = workspace.CurrentCamera
 	local dist = if cam then (cam.CFrame.Position - b.root.Position).Magnitude else 0
-	local every = if dist > 140 then 0 elseif dist > 70 then 3 elseif dist > 15 then 2 else 1
+	-- (가까운 괴물은 매 프레임: 2~3프레임마다 갱신하면 머리·얼굴이 뚝뚝 끊겨 보였다)
+	local every = if dist > 140 then 0 elseif dist > 70 then 2 else 1
 	if every == 0 then
 		b.stat.far = (b.stat.far or 0) + 1
 		return
@@ -495,7 +519,9 @@ local function update(b: Body, dt: number)
 			end
 		end
 	end
-	if b.look and dist < 70 then
+	-- (시선 추적은 끔: 머리 뼈만 따로 돌리면 목·머리 안에서 뼈 몫이 갈린 정점이 늘어나 걸을 때 머리가 늘었다 줄었다 했다.
+	--  qa-look.js: 55°에서 28종 모두 0.2~1.4 늘어남, 20°로 줄여도 0.4~0.9. 머리 움직임은 괴물별 특징 동작(motion/<id>.js, 찢어짐 검사 통과)만 쓴다)
+	if LOOK_ON and b.look and dist < 70 then
 		-- 쫓을 때(또는 바로 가까이): 그 사람 쪽 / 소리를 들었으면(4초) 그 자리 쪽
 		local target: Vector3? = nil
 		local w, rate = 0, 6

@@ -3560,6 +3560,36 @@ task.spawn(function()
 					check("texture parts have prebuilt SurfaceAppearance", found == tex, string.format("%d/%d %s", found, tex, info))
 				end
 			end
+		elseif args.Test == "scareface" then
+			-- 챕터(CREATURE=n, 없으면 1~10)마다 시안 괴물 점프스케어가 그 괴물 얼굴을 정면 가까이 잡는지(뼈로 좌표 맞춤 확인)
+			local ps = readyPlayers(1)
+			local p = ps and ps[1]
+			local chs = if tonumber(args.Creature) and tonumber(args.Creature) > 0 then { tonumber(args.Creature) } else { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }
+			for _, ch in chs do
+				local idx = nil
+				for i, st in Config.Stages do
+					if st.Id == ch then
+						idx = i
+					end
+				end
+				if idx then
+					Round.startStage(idx)
+					readyPlayers(1)
+					task.wait(3)
+					local seen = {}
+					for _, mm in Round.monsters do
+						local cid = mm.model:GetAttribute("Creature")
+						if p and typeof(cid) == "string" and not seen[cid] then
+							seen[cid] = true
+							mm.startAt = os.clock() + 1e6
+							local st = ask(p, "scareFace", cid)
+							local fc = typeof(st) == "table" and st.face
+							check(string.format("ch%d %s jumpscare = its face close-up", ch, cid), typeof(fc) == "table" and fc.ok == true and st.view3d == true, if typeof(fc) == "table" then string.format("err %.3f dist %.2f r %.2f %s", fc.err or -1, fc.dist or -1, fc.r or -1, tostring(fc.why or "")) else "no face info")
+							task.wait(1.2)
+						end
+					end
+				end
+			end
 		elseif args.Test == "scarelook" then
 			-- (화면 확인용) CREATURE=챕터: 그 챕터 시안 괴물 둘의 3D 점프스케어를 차례로 15초씩(소리 없음)
 			local ps = readyPlayers(1)

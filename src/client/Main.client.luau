@@ -1069,6 +1069,19 @@ task.spawn(function()
 			return true
 		elseif cmd == "reveal" then
 			return Reveal.count()
+		elseif cmd == "scareFace" then
+			-- (테스트) arg = 괴물 id: 그 괴물 점프스케어(얼굴 클로즈업)를 소리 없이 한 번 띄우고 얼굴 맞춤 결과를 돌려준다
+			local model: Model? = nil
+			for _, inst in CollectionService:GetTagged(Config.Tags.Monster) do
+				if inst:IsA("Model") and inst:GetAttribute("Creature") == arg and inst:FindFirstChild("Mesh") then
+					model = inst
+				end
+			end
+			if not model then
+				return false
+			end
+			JumpScare.play(nil, "monster", nil, model, RigAnim.attackPose(arg :: string))
+			return JumpScare.state()
 		elseif cmd == "scareLook" then
 			-- (화면 확인) arg = 괴물 id: 그 3D 시안 괴물 점프스케어를 소리 없이 15초 동안 띄운다
 			local model: Model? = nil

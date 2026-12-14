@@ -114,8 +114,8 @@ for (const id of process.argv.slice(2)) {
   //  (머리를 덮은 손가락 위 선이 바로 밑 머리 뼈에 붙어 손이 떨어져도 머리에 남거나, 머리 선이 손에 붙어 들리지 않게)
   const PX = new Set(Object.values(c.partOf || {}).flat()), vIsP = i => { const j = A.J[i * 4]; return j > 0 && !!(A.bones[j - 1] && A.bones[j - 1].part); };
   let onP = null;
-  if (PX.size) { const B3 = C.build(restP); B3.groups = B3.groups.filter((_, gi) => PX.has(gi)); const g3 = sdfGrid(setDir, B3.data(), .02);
-    onP = p => { const ix = Math.round((p[0] - g3.mn[0]) / g3.vox), iy = Math.round((p[1] - g3.mn[1]) / g3.vox), iz = Math.round((p[2] - g3.mn[2]) / g3.vox); if (ix < 0 || iy < 0 || iz < 0 || ix >= g3.nx || iy >= g3.ny || iz >= g3.nz) return false; return g3.d[(iz * g3.ny + iy) * g3.nx + ix] < .035; }; }
+  if (PX.size) { const B3 = C.build(restP); B3.groups = B3.groups.filter((_, gi) => PX.has(gi)); const pv = c.partVox || (PX.size > 60 ? .04 : .02), g3 = sdfGrid(setDir, B3.data(), pv); /* (부품 그룹이 아주 많으면(무도회 다리 24개 = 192그룹) 0.02 격자는 GPU 가 한 시간 넘게 멈춤 → 0.04) */
+    onP = p => { const ix = Math.round((p[0] - g3.mn[0]) / g3.vox), iy = Math.round((p[1] - g3.mn[1]) / g3.vox), iz = Math.round((p[2] - g3.mn[2]) / g3.vox); if (ix < 0 || iy < 0 || iz < 0 || ix >= g3.nx || iy >= g3.ny || iz >= g3.nz) return false; return g3.d[(iz * g3.ny + iy) * g3.nx + ix] < .015 + pv; }; }
   const HC = .08, grid = new Map(); P.forEach((p, i) => { const key = Math.floor(p[0] / HC) + ',' + Math.floor(p[1] / HC) + ',' + Math.floor(p[2] / HC); (grid.get(key) || grid.set(key, []).get(key)).push(i); });
   const nearest = (p, ok, RM = 4) => { let best = -1, bd = 1e9; for (let r = 0; r < RM && best < 0; r++) { const cx = Math.floor(p[0] / HC), cy = Math.floor(p[1] / HC), cz = Math.floor(p[2] / HC); for (let x = cx - r; x <= cx + r; x++) for (let y = cy - r; y <= cy + r; y++) for (let z = cz - r; z <= cz + r; z++) { const L = grid.get(x + ',' + y + ',' + z); if (!L) continue; for (const i of L) { if (ok && !ok(i)) continue; const d = (P[i][0] - p[0]) ** 2 + (P[i][1] - p[1]) ** 2 + (P[i][2] - p[2]) ** 2; if (d < bd) { bd = d; best = i; } } } } return best < 0 ? 0 : best; };
   // 5) 점 → 표면에 붙은 작은 정사각형(삼각형 2개), 게임 좌표로

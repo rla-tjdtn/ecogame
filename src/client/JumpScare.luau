@@ -5,15 +5,71 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ContentProvider = game:GetService("ContentProvider")
 local Faces = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MonsterFaces"))
+-- 괴물마다 얼굴 자리(덮침 자세): art/creatures/source/game/game-fx.js 가 만든다
+local CreatureFx = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CreatureFx")) :: any
 
 local JumpScare = {}
 JumpScare.count = 0
 JumpScare.lastCreature = nil :: any -- (테스트) 마지막 점프스케어에 띄운 3D 시안 괴물
-JumpScare.Duration = 0.9
+JumpScare.Duration = 1.2 -- (얼굴을 알아볼 만큼)
 JumpScare.lastKind = "monster"
+JumpScare.lastFace = nil :: any -- (테스트) 마지막 점프스케어 얼굴 맞춤: { ok, err, dist, r }
 
 local player = Players.LocalPlayer
+
+-- 미리 불러오기: 괴물 몸·흰 선·외곽선·고해상 얼굴 메시는 평소(음파로만 보임)엔 안 불러와진 채라, 점프스케어 때 처음 불러오며 한 층씩 나타났다.
+-- 괴물이 나타나는 즉시 그 메시들을 미리 불러 둔다(괴물 종류마다 한 번)
+local preloaded: { [any]: boolean } = {}
+local function preloadModel(m: Instance)
+	local id = m:GetAttribute("Creature")
+	if id == nil or preloaded[id] then
+		return
+	end
+	preloaded[id] = true
+	task.spawn(function()
+		task.wait(0.5) -- (몸이 다 붙은 뒤)
+		local list = {}
+		for _, d in m:GetDescendants() do
+			if d:IsA("MeshPart") then
+				table.insert(list, d)
+			end
+		end
+		if #list > 0 then
+			pcall(function()
+				ContentProvider:PreloadAsync(list)
+			end)
+		end
+	end)
+end
+for _, d in workspace:GetDescendants() do
+	if d:IsA("Model") and d:GetAttribute("Creature") ~= nil then
+		preloadModel(d)
+	end
+end
+workspace.DescendantAdded:Connect(function(d)
+	if d:IsA("Model") then
+		if d:GetAttribute("Creature") ~= nil then
+			preloadModel(d)
+		else
+			d:GetAttributeChangedSignal("Creature"):Once(function()
+				preloadModel(d)
+			end)
+		end
+	end
+end)
+-- 점프스케어 화면의 메시가 다 불러와졌는지
+local function meshesReady(root: Instance): boolean
+	for _, d in root:GetDescendants() do
+		if d:IsA("MeshPart") and d.Transparency < 1 and d.MeshId ~= "" then
+			if ContentProvider:GetAssetFetchStatus(d.MeshId) ~= Enum.AssetFetchStatus.Success then
+				return false
+			end
+		end
+	end
+	return true
+end
 
 
 local gui = Instance.new("ScreenGui")
@@ -292,11 +348,92 @@ export type Sprite = { url: string, offset: Vector2, size: Vector2 }
 -- ViewportFrame 은 조명이 Ambient/LightColor 로만 정해진다: Ambient 흰색 + LightColor 검정 → 각 부품이 제 색 그대로(몸 검정, 선 흰색).
 -- 바깥 테두리: 같은 몸을 흰색으로 그린 창을 몇 픽셀씩 어긋나게 뒤에 깔아 흰 외곽선(뷰포트에는 Highlight 가 안 그려진다)
 local creatureView: Frame? = nil
+-- 얼굴 클로즈업 카메라(창마다 하나): 멀리서 얼굴로 확 달려든다(play 가 매 프레임 거리를 바꾼다)
+local faceCams: { Camera } = {}
+local faceShot: { target: Vector3, dir: Vector3, up: Vector3, dist: number }? = nil
 local function clearCreatureView()
 	if creatureView then
 		creatureView:Destroy()
 		creatureView = nil
 	end
+	table.clear(faceCams)
+	faceShot = nil
+end
+local function rigOf(id: string): any
+	local folder = ReplicatedStorage.Shared:FindFirstChild("CreatureRigs")
+	local ms = folder and (folder:FindFirstChild(id) or folder:FindFirstChild((string.gsub(id, "%l$", ""))))
+	return if ms and ms:IsA("ModuleScript") then require(ms) :: any else nil
+end
+local function fxOf(id: string): any
+	return CreatureFx[id] or CreatureFx[(string.gsub(id, "%l$", ""))]
+end
+-- 게임 좌표(rig·fx 자료) → 이 괴물 몸의 월드 좌표. 뼈(쉬는 자리) 셋으로 크기·자리를 맞추고, 다른 뼈들로 맞는지 확인한다
+local function rigToWorld(model: Model, rig: any): ((Vector3) -> Vector3)?
+	local bones: { [number]: Bone } = {}
+	for _, d in model:GetDescendants() do
+		if d:IsA("Bone") then
+			local k = tonumber(string.match(d.Name, "^B(%d+)$"))
+			if k then
+				bones[k] = d
+			end
+		end
+	end
+	local C = rig.bones
+	-- 기준 뼈: 있는 뼈 중 번호가 가장 작은 것(웨이트 없는 뼈는 로블록스가 빼므로 1번이 없을 수 있다)
+	local k0: number? = nil
+	for k in bones do
+		if C and C[k] and (k0 == nil or k < k0) then
+			k0 = k
+		end
+	end
+	if not C or not k0 then
+		JumpScare.lastFace = { ok = false, why = "no bones" }
+		return nil
+	end
+	local ref = bones[k0 :: number]
+	local part = ref:FindFirstAncestorWhichIsA("BasePart")
+	if not part then
+		JumpScare.lastFace = { ok = false, why = "bone has no part" }
+		return nil
+	end
+	local function c(k: number): Vector3
+		return Vector3.new(C[k][1], C[k][2], C[k][3])
+	end
+	local c0 = c(k0 :: number)
+	-- 기준 뼈에서 가장 먼 뼈로 크기를 잰다
+	local far, fd = nil :: number?, 0
+	for k in bones do
+		if C[k] then
+			local d = (c(k) - c0).Magnitude
+			if d > fd then
+				far, fd = k, d
+			end
+		end
+	end
+	if not far or fd < 0.1 then
+		JumpScare.lastFace = { ok = false, why = "no far bone" }
+		return nil
+	end
+	local w0 = ref.WorldPosition
+	local s = (bones[far :: number].WorldPosition - w0).Magnitude / fd
+	local rot = part.CFrame.Rotation
+	local function map(p: Vector3): Vector3
+		return w0 + rot:VectorToWorldSpace((p - c0) * s)
+	end
+	-- 확인: 뼈 몇 개의 예상 자리와 실제 자리(몸 크기의 3% 안)
+	local worst, n = 0, 0
+	for k, b in bones do
+		if C[k] and n < 16 then
+			n += 1
+			worst = math.max(worst, (map(c(k)) - b.WorldPosition).Magnitude)
+		end
+	end
+	if worst > math.max(0.05, fd * s * 0.03) then
+		JumpScare.lastFace = { ok = false, err = worst, why = "bone mismatch" }
+		return nil
+	end
+	JumpScare.lastFace = { ok = true, err = worst, scale = s }
+	return map
 end
 local function makeViewport(meshFolder: Instance, pose: { CFrame }?, mode: string, cam: CFrame): ViewportFrame
 	local vp = Instance.new("ViewportFrame")
@@ -320,23 +457,23 @@ local function makeViewport(meshFolder: Instance, pose: { CFrame }?, mode: strin
 			else
 				d.Transparency = 1
 			end
-		elseif d:IsA("Bone") and pose then
+		elseif d:IsA("Bone") then
 			local k = tonumber(string.match(d.Name, "^B(%d+)$"))
-			if k and pose[k] then
-				d.Transform = pose[k]
-			end
+			d.Transform = if pose and k and pose[k] then pose[k] else CFrame.identity
 		end
 	end
 	copy.Parent = wm
 	local camera = Instance.new("Camera")
-	camera.FieldOfView = 50
+	camera.FieldOfView = if faceShot then 40 else 50
 	camera.CFrame = cam
 	camera.Parent = vp
+	table.insert(faceCams, camera)
 	vp.CurrentCamera = camera
 	return vp
 end
 function JumpScare.buildCreature(model: Model, pose: { CFrame }?): boolean
 	clearCreatureView()
+	JumpScare.lastFace = nil
 	local mesh = model:FindFirstChild("Mesh")
 	local body: BasePart? = nil
 	if mesh then
@@ -349,30 +486,59 @@ function JumpScare.buildCreature(model: Model, pose: { CFrame }?): boolean
 	if not mesh or not body then
 		return false
 	end
-	-- 얼굴·상체를 가까이: 몸 높이의 위쪽 3분의 1을 앞(-Z 쪽)에서
+	-- 얼굴만 화면 가득: 덮침 자세의 얼굴 자리(CreatureFx.face)를 얼굴이 바라보는 쪽 정면에서.
+	-- 자료가 없거나 좌표가 안 맞으면 예전처럼 몸 위쪽 3분의 1을 앞에서
 	local bcf, size = (body :: BasePart).CFrame, (body :: BasePart).Size
-	local target = bcf * Vector3.new(0, size.Y * 0.22, 0)
-	local dist = math.max(size.Y * 0.55, math.max(size.X, size.Z) * 0.9)
-	local cam = CFrame.lookAt(target + bcf.LookVector * dist + bcf.UpVector * size.Y * 0.04, target)
+	local id = model:GetAttribute("Creature")
+	local fx = if typeof(id) == "string" then fxOf(id) else nil
+	local rig = if typeof(id) == "string" then rigOf(id) else nil
+	local map = if fx and fx.face and rig then rigToWorld(model, rig) else nil
+	if not map and not JumpScare.lastFace then
+		JumpScare.lastFace = { ok = false, why = string.format("fx %s face %s rig %s id %s", tostring(fx ~= nil), tostring(fx and fx.face ~= nil), tostring(rig ~= nil), tostring(id)) }
+	end
+	local cam: CFrame
+	if map and fx then
+		local F = fx.face
+		local target = map(Vector3.new(F.c[1], F.c[2], F.c[3]))
+		local s = (map(Vector3.new(F.c[1] + 1, F.c[2], F.c[3])) - target).Magnitude
+		-- 얼굴 자료(CreatureFx)는 서 있는 자세 기준 → 화면 속 괴물도 서 있는 자세(뼈 움직임 없음)로 그려 카메라와 늘 맞춘다
+		local c0 = Vector3.new(F.c[1], F.c[2], F.c[3])
+		local dir = (map(c0 + Vector3.new(F.n[1], F.n[2], F.n[3])) - target).Unit
+		-- 화면 위쪽 = 얼굴의 위쪽 → 얼굴이 똑바로 서서 화면을 정면으로 본다
+		local up = if F.u then (map(c0 + Vector3.new(F.u[1], F.u[2], F.u[3])) - target) elseif math.abs(dir.Y) > 0.8 then -bcf.LookVector else Vector3.yAxis
+		up = (up - dir * up:Dot(dir)).Unit
+		-- 시야 40°: 다가온 끝에서 얼굴 반지름이 화면 반 높이의 약 70%(잘리지 않고 얼굴 전체가 꽉 차게)
+		local dist = math.max(0.6, F.r * s / (math.tan(math.rad(20)) * 0.7))
+		faceShot = { target = target, dir = dir, up = up, dist = dist }
+		cam = CFrame.lookAt(target + dir * dist * 2.6, target, up)
+		JumpScare.lastFace.dist = dist
+		JumpScare.lastFace.r = F.r * s
+	else
+		local target = bcf * Vector3.new(0, size.Y * 0.22, 0)
+		local dist = math.max(size.Y * 0.55, math.max(size.X, size.Z) * 0.9)
+		cam = CFrame.lookAt(target + bcf.LookVector * dist + bcf.UpVector * size.Y * 0.04, target)
+	end
 	local holder = Instance.new("Frame")
 	holder.Name = "CreatureView"
 	holder.BackgroundTransparency = 1
 	holder.AnchorPoint = Vector2.new(0.5, 0.5)
 	holder.Position = UDim2.fromScale(0.5, 0.5)
-	holder.Size = UDim2.fromScale(1.5, 1.5)
+	holder.Size = if faceShot then UDim2.fromScale(1, 1) else UDim2.fromScale(1.5, 1.5)
 	holder.ZIndex = 5
 	-- (흰 껍질 외곽선(Outline)이 있는 메시는 그것이 테두리를 그린다. 없는 예전 메시만 흰 실루엣을 어긋나게 깔아 테두리)
 	local hasShell = mesh:FindFirstChild("Outline", true) ~= nil
+	local vpose = if faceShot then nil else pose
 	for _, o in (if hasShell then {} else { { -3, 0 }, { 3, 0 }, { 0, -3 }, { 0, 3 }, { -2, -2 }, { 2, 2 }, { -2, 2 }, { 2, -2 } }) do
-		local vp = makeViewport(mesh, pose, "outline", cam)
+		local vp = makeViewport(mesh, vpose, "outline", cam)
 		vp.Position = UDim2.fromOffset(o[1], o[2])
 		vp.ZIndex = 5
 		vp.Parent = holder
 	end
-	local main = makeViewport(mesh, pose, "art", cam)
+	local main = makeViewport(mesh, vpose, "art", cam)
 	main.ZIndex = 6
 	main.Parent = holder
-	holder.Parent = face
+	-- 얼굴 클로즈업은 화면 전체에(가운데 정사각형 틀에 그리면 얼굴보다 넓은 귀·머리카락·손이 틀 양옆에서 잘렸다)
+	holder.Parent = if faceShot then back else face
 	creatureView = holder
 	return true
 end
@@ -416,13 +582,40 @@ function JumpScare.play(scream: (() -> ())?, kind: string?, sprite: Sprite?, cre
 		task.spawn(scream)
 	end
 	local t0 = os.clock()
+	local view = creatureView
+	local waiting = view ~= nil and not meshesReady(view)
+	if waiting and view then
+		view.Visible = false
+	end
 	local conn
 	conn = RunService.RenderStepped:Connect(function()
+		if waiting then
+			if view and (meshesReady(view) or os.clock() - t0 > 0.2) then
+				waiting = false
+				view.Visible = true
+				t0 = os.clock()
+			else
+				return
+			end
+		end
 		local t = os.clock() - t0
 		-- 확 다가온다(0.12초) → 세게 흔들림 → 살짝 커지며 사라진다
 		local s = if t < 0.12 then 0.35 + (t / 0.12) * 0.9 else 1.25 + t * 0.15
-		scale.Scale = s
-		local shake = if t < JumpScare.Duration * 0.8 then 0.025 else 0.008
+		local shot = faceShot
+		if shot then
+			-- 얼굴 클로즈업: 화면 크기는 그대로 두고 카메라가 얼굴로 확 달려든다(멀리 → 아주 가까이) + 머리가 덜덜 떨림
+			scale.Scale = 1
+			local k = if t < 0.12 then 3 - 2 * (t / 0.12) ^ 0.6 elseif t < 0.22 then 1 + 0.06 * math.sin((t - 0.12) / 0.1 * math.pi) else 1 - math.min(0.12, (t - 0.22) * 0.12)
+			local j = if t < 0.4 then 0.02 else 0.008
+			local wob = Vector3.new((math.random() - 0.5) * j, (math.random() - 0.5) * j, 0) * shot.dist
+			local cf = CFrame.lookAt(shot.target + shot.dir * shot.dist * k, shot.target, shot.up) * CFrame.new(wob)
+			for _, c in faceCams do
+				c.CFrame = cf
+			end
+		else
+			scale.Scale = s
+		end
+		local shake = if shot then 0.006 elseif t < JumpScare.Duration * 0.8 then 0.025 else 0.008
 		face.Position = UDim2.fromScale(0.5 + (math.random() - 0.5) * shake, 0.5 + (math.random() - 0.5) * shake)
 		back.BackgroundColor3 = if t < 0.05 or (t > 0.25 and t < 0.29) then Color3.fromRGB(60, 60, 60) else Color3.new(0, 0, 0)
 		if t >= JumpScare.Duration then
@@ -436,7 +629,7 @@ function JumpScare.play(scream: (() -> ())?, kind: string?, sprite: Sprite?, cre
 end
 
 function JumpScare.state()
-	return { count = JumpScare.count, showing = gui.Enabled, kind = JumpScare.lastKind, creature = JumpScare.lastCreature, view3d = creatureView ~= nil }
+	return { count = JumpScare.count, showing = gui.Enabled, kind = JumpScare.lastKind, creature = JumpScare.lastCreature, view3d = creatureView ~= nil, face = JumpScare.lastFace }
 end
 
 return JumpScare

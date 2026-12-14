@@ -303,7 +303,7 @@ function meshIdOf(id) { try { return JSON.parse(fs.readFileSync(path.join(__dirn
     // (한 줄 뼈의 줄 둘레 돌림용: 디자인 그룹마다 도형 64개까지)
     const gIdx = new Map(); P0.forEach((p, k) => { if (!p.op) { if (!gIdx.has(p.g)) gIdx.set(p.g, []); gIdx.get(p.g).push(k); } }); for (const [g, L] of gIdx) if (L.length > 64) gIdx.set(g, L.filter((_, i) => i % Math.ceil(L.length / 64) === 0));
     const frameOf = P => bones.map(b => { const A = b.idx.flatMap(k => samples(P0[k])), B = b.idx.flatMap(k => samples(P[k])); const gl = gIdx.get(b.g) || []; const { R: Rm, t: tv } = fit(A, B, gl.flatMap(k => samples(P0[k])), gl.flatMap(k => samples(P[k]))); const q = Gq(matToQuat(Rm)); const dc = V.sub(V.add(mat(Rm, b.c0), tv), b.c0); return [...q.map(x => Math.round(x * 1e4) / 1e4), ...G(dc).map(x => Math.round(x * 1e3) / 1e3)]; });
-    const walk = walkP.map(frameOf), chase = chaseP.map(frameOf), attack = frameOf(attackP), idle = idleP.map(frameOf), attackSeq = attackSeqP.map(frameOf);
+    let walk = walkP.map(frameOf), chase = chaseP.map(frameOf), attack = frameOf(attackP), idle = idleP.map(frameOf), attackSeq = attackSeqP.map(frameOf);
     // (숫자 아님(NaN) 방지: 거의 안 움직이는 가는 뼈(실·줄)의 회전 맞추기가 0으로 나눠질 수 있다 → 같은 묶음 이웃 장면, 없으면 제자리. 게임은 NaN 이 하나라도 있으면 그 괴물 자세를 못 만든다)
     { let nNaN = 0; const bad = f => !f || f.some(x => !Number.isFinite(x)), ID = [0, 0, 0, 1, 0, 0, 0];
       const fix = L => L.forEach((F, i) => F.forEach((f, b) => { if (!bad(f)) return; nNaN++; let r = null; for (let d = 1; d < L.length && !r; d++) for (const j of [i - d, i + d]) if (j >= 0 && j < L.length && !bad(L[j][b])) { r = L[j][b].slice(); break; } F[b] = r || ID.slice(); }));
@@ -339,6 +339,8 @@ function meshIdOf(id) { try { return JSON.parse(fs.readFileSync(path.join(__dirn
     if (process.env.BONEG) for (const n of process.env.BONEG.split(',').map(Number)) console.log('BONEG', n, 'group', bones[n - 1] && bones[n - 1].g, gSide[bones[n - 1].g]);
     const gb = bones.map(b => ({ name: b.name, c: G(b.c0).map(x => Math.round(x * 1e3) / 1e3), ...(gSide[b.g] && gSide[b.g][0] === 'P' ? { part: gSide[b.g] } : {}) })); // (part: 따로 떨어진 부품 뼈 — lines3d 얼굴 메시가 그 뼈를 따라가지 않게)
     writeGLB(path.join(OUTD, id + '.glb'), { P: PG, N: NG, J, W, T: TT }, gb);
+    // 머리 한 덩어리로(head-rigid.js): 머리를 나눠 잡은 작은 뼈들이 따로 움직여 얼굴이 슬라임처럼 출렁이지 않게 장면마다 머리를 강체로 맞춘다(CreatureFx 얼굴 자리 필요)
+    { const HD = { bones: gb, P: PG, J, W, walk, chase, idle, attackSeq, attack }; if (require('./head-rigid.js').applyTo(id, HD)) { walk = HD.walk; chase = HD.chase; idle = HD.idle; attackSeq = HD.attackSeq; attack = HD.attack; console.log(id, 'head-rigid ok'); } else console.log(id, 'head-rigid: no face (game-fx.js 먼저)'); }
     fs.writeFileSync(path.join(OUTD, id + '_anim.json'), JSON.stringify({ bones: gb, walk, chase, attack, idle, attackSeq, P: Array.from(PG, x => +x.toFixed(3)), N: Array.from(NG, x => +x.toFixed(2)), T: Array.from(TT), J: Array.from(J), W: Array.from(W, x => +x.toFixed(3)) }));
     const f7 = fr => '{ ' + fr.map(b => '{' + b.join(',') + '}').join(', ') + ' }';
     let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; for (const p of Pd) { const g = G(p); for (let a = 0; a < 3; a++) { mn[a] = Math.min(mn[a], g[a]); mx[a] = Math.max(mx[a], g[a]); } }
