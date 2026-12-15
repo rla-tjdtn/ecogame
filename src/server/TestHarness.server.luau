@@ -3843,6 +3843,8 @@ task.spawn(function()
 			require(script.Parent.TestPropMesh)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
 		elseif args.Test == "lineqa" or args.Test == "lineshot" or args.Test == "partqa" or args.Test == "zoneshot" then
 			require(script.Parent.TestSonarLines)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
+		elseif args.Test == "remodelqa" or args.Test == "railshot" then
+			require(script.Parent.TestRemodel)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
 		elseif args.Test == "netaudio" or args.Test == "netflood" then
 			require(script.Parent.TestNetAudio)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
 		elseif args.Test == "stuckqa" then
