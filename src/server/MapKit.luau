@@ -153,18 +153,14 @@ function Kit.railing(parent: Instance, a: Vector3, b: Vector3, height: number?, 
 	local len = d.Magnitude
 	local n = math.max(1, math.ceil(len / st - 0.05))
 	-- (몸은 선(굵기 0.02~0.075)보다 가늘게: 원통 몸 속 가운데에 그은 한 획은 검은 몸에 가려 띄엄띄엄 보였다. 막는 일은 보이지 않는 충돌 벽이 한다)
+	-- (파트 수: 손잡이 선 파트 하나가 기둥 n+1개·중간대·발판 윗선까지 낸다 — Shared/SonarTrim rail. 예전 기둥·대 파트 n+3개 + 메시 1개 대신 1개)
 	local LINE = { blocks = false, collide = false, shape = "Line" }
-	for i = 0, n do
-		local p = a + d * (i / n)
-		Kit.cylinder(m, p, p + Vector3.new(0, h, 0), 0.02, LINE)
-	end
 	local up = Vector3.new(0, h, 0)
-	Kit.cylinder(m, a + up, b + up, 0.02, LINE) -- 손잡이
-	Kit.cylinder(m, a + up * 0.5, b + up * 0.5, 0.02, LINE) -- 중간대
-	-- 발판(아래 막이 판): 윗선 한 줄
 	local dir = d.Unit
-	local toe = (a + b) / 2 + Vector3.new(0, 0.35, 0)
-	Kit.box(m, CFrame.lookAt(toe, toe + dir), Vector3.new(0.03, 0.03, len), LINE)
+	local top = (a + b) / 2 + up
+	local hand = Kit.box(m, CFrame.lookAt(top, top + dir), Vector3.new(0.02, 0.02, len), LINE)
+	hand.Name = "Handrail"
+	hand:SetAttribute("SonarTrim", ("rail::%.2f/%d"):format(h, n))
 	-- 보이지 않는 충돌 벽(떨어지지 않게)
 	Kit.box(m, CFrame.lookAt((a + b) / 2 + up / 2, (a + b) / 2 + up / 2 + dir), Vector3.new(0.3, h, len), { invisible = true, tag = false })
 	return m

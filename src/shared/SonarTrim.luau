@@ -227,6 +227,21 @@ function Trim.edges(cf: CFrame, size: Vector3, spec: string, push: Push, noNorma
 	local th = theme(tonumber(idS))
 	local noN = noNormals == true
 	local X, Y, Z = cf.XVector, cf.YVector, cf.ZVector
+	if kind == "rail" then
+		-- 난간 한 줄: 이 파트(선 파트, 긴 축 Z)가 손잡이. 값 "높이/칸 수" — 기둥(세로) n+1개, 중간대(높이 절반), 발판 윗선(바닥 위 0.35)을
+		-- 이 파트 하나에서 낸다(기둥·대를 따로 파트로 만들지 않아 파트 수가 줄어든다). 법선 없음: 묻힘 판정 없이 늘 긋는다
+		local hS, nS = val:match("^([%d%.]+)/(%d+)$")
+		local h, n = tonumber(hS) or 3.3, math.max(1, tonumber(nS) or 1)
+		local A, B = cf.Position + Z * (size.Z / 2), cf.Position - Z * (size.Z / 2)
+		local W = Vector3.yAxis
+		for i = 0, n do
+			local p = A + (B - A) * (i / n)
+			push(p, p - W * h)
+		end
+		push(A - W * (h / 2), B - W * (h / 2))
+		push(A - W * (h - 0.35), B - W * (h - 0.35))
+		return
+	end
 	if kind == "run" then
 		wallRun(push, cf, size, th, tonumber(val) or 0, noN)
 	elseif kind == "floor" or kind == "ceil" or kind == "slab" then

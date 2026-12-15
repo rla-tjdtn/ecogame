@@ -227,6 +227,12 @@ function Geo.staticEdges(part: BasePart, out: EdgeList, noNormals: boolean?)
 		local s = size
 		local axis = if s.X >= s.Y and s.X >= s.Z then cf.XVector * (s.X / 2) elseif s.Y >= s.Z then cf.YVector * (s.Y / 2) else cf.ZVector * (s.Z / 2)
 		push(out, cf.Position - axis, cf.Position + axis)
+		local trim = part:GetAttribute("SonarTrim") -- (난간 손잡이 선 파트가 기둥·중간대·발판 선을 함께 낸다: Shared/SonarTrim rail)
+		if type(trim) == "string" then
+			SonarTrim.edges(cf, size, trim, function(a: Vector3, b: Vector3)
+				push(out, a, b)
+			end, true)
+		end
 	elseif shape == "Disc" then
 		local r = math.min(size.Y, size.Z) / 2
 		circle(cf.Position, cf.YVector, cf.ZVector, r, ringSegments(r), out)
