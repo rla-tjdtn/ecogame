@@ -24,7 +24,7 @@ const R6 = x => +x.toFixed(4);
 const OBJK = +(process.env.OBJK || 2.5); // 물건 뼈 몫 키움: 무게 절반 가까이가 물건에 실린 뼈는 물건을 그대로 따른다
 const R = (x, y) => Array.from({ length: y - x + 1 }, (_, i) => x + i);
 const OBJECTS = {
-  k10s2: [[0, 1, 23, 41, 42, 64, 84, 85, 107, 124, 125, 169]], // 관객석 의자 넷·팔걸이(멈춤) — 앉은 넷만 흔들림
+  k10s2: [{ g: [0, 1, 23, 41, 42, 64, 84, 85, 107, 124, 125, 169], rigid: true }], // 관객석 의자 넷·팔걸이: 한 덩어리(안 휨), 앉은 넷이 흔들림
   // 실제 물건처럼: 기계·딱딱한 것은 마디마다 한 덩어리(관절에서만 꺾임), 줄·사슬·실은 매단 곳에서 늦게 따라 흔들림
   k4h2: [{ g: [22, 60, 72], perPrim: true }, { g: [24, 25, 26, 27], rigid: true }, { g: [28, 29, 30, 31], rigid: true }, { g: [32, 33, 34, 35], rigid: true }, { g: [36, 37, 38, 39], rigid: true }, { g: [40, 41, 42, 43], rigid: true }, { g: [44, 45, 46, 47], rigid: true }, { g: [48, 49, 50, 51], rigid: true }, { g: [61], rigid: true }, { g: [62], rigid: true }, { g: [63], rigid: true }, { g: [73], rigid: true }, { g: [74], rigid: true }, { g: [75], rigid: true }], // 수술등: 관절 목·관절 팔(마디마다), 등불 일곱, 집게·메스
   k8s4: [{ g: [7, 8], rigid: true }, { g: [12, 13], rigid: true }, { g: [22, 23], rigid: true }, { g: [25, 26], rigid: true }, { g: [35, 36], rigid: true }, { g: [38, 39], rigid: true }, { g: [41], rigid: true }, { g: [43, 44], rigid: true }, { g: [46, 47], rigid: true }, { g: [49], rigid: true }], // 인형: 위팔·아래팔·넓적다리·정강이·발(공 관절에서만 꺾임)
@@ -40,18 +40,18 @@ const OBJECTS = {
   k4s3: [{ g: [45], rope: true }], // 골반 끈
   k2s1: [{ g: [170], rigid: true }], // 꼬리표
   k8h2: [{ g: [47, 48, 49, 50, 51, 52], rigid: true }], // 산책 줄 손잡이
-  k4s1: [{ g: R(0, 33), fit: [32, 33] }, { g: [53], rope: true }], // 휠체어 전체(틀·등받이·바퀴)를 틀의 움직임 하나로 — 바퀴가 굴러 돌면 틀과 뼈를 나눠 가져 틀이 휘었다
-  k7h2: [{ g: [...R(16, 27)], fit: [17, 18, 24, 25], band: .06, own: .45 }, { g: [50], rigid: true }], // 등에 진 책상 + 책상을 진 몸통(반바지·등·몸통·꿰뚫린 등살·어깨끈) — 몸통째 멈추고 다리·팔·목만 움직임
-  k6s1: [[0, 1, 4, 5, 6, 7], { g: [2, 3], rigid: true }, { g: [56], rigid: true }], // 여행가방 몸(멈춤), 뚜껑(열고 닫힘 — 한 덩어리로 움직임)
-  k6s3: [R(0, 3)], // 욕조
-  k6h2: [{ g: [6, 7, ...R(8, 14)], pin: true }, R(51, 65), R(38, 50)], // 몸통(엉덩이·재킷·단추·견장·깃)에 맞춰 멈춤 + 가방 든 왼팔·열쇠 든 오른팔째 멈춤(손에 든 물건이 안 움직이게) — 다리·목·머리만 움직임
-  k7h1: [{ g: R(0, 3), pin: true }, [...R(28, 30), ...R(10, 18)]], // 몸통(치마·허리·셔츠)에 맞춰 멈춤 + 책가방과 가방이 걸린 오른팔째 멈춤 — 왼팔·목·머리만 움직임
-  k8h3: [R(17, 28)], // 사다리
-  k8s2: [R(0, 2), { g: [48], rigid: true }, { g: [50], rope: true }], // 흔들목마 활대·가로대(멈춤), 고삐(흔들림)
-  k9s4: [R(19, 30), [38, 39], { g: [49, 50], rigid: true }, { g: [51, 52], rigid: true }, { g: [53, 54], rigid: true }, { g: [55, 56], rigid: true }, { g: [73], rope: true }], // 엔진·보닛 판(멈춤), 배기관 넷(단단히), 끌리는 쇠사슬(늦게 따라 흔들림)
+  k4s1: [{ g: [32], rigid: true }, { g: [53], rope: true }], // 휠체어 틀(한 덩어리, 안 휨) — 바퀴 둘은 따로 떨어진 부품(웨이트 분리)이라 디자인대로 굴러감, 링거 줄
+  k7h2: [{ g: R(19, 23), rigid: true, part: 'P1' }, { g: [50], rigid: true }], // 등에 진 책상: 따로 떨어진 부품(웨이트 분리) + 한 덩어리(안 휨) — 몸통·팔다리는 원래 동작 그대로
+  k6s1: [{ g: [0, 1, 4, 5, 6, 7], rigid: true }, { g: [2, 3], rigid: true }, { g: [56], rigid: true }], // 여행가방 몸·뚜껑(열고 닫힘)·짐표: 각각 한 덩어리 — 다리(따로 떨어진 부품)는 원래 동작 그대로
+  k6s3: [{ g: R(0, 3), rigid: true }], // 욕조: 한 덩어리
+  k6h2: [{ g: R(60, 65), rigid: true }, { g: R(47, 50), rigid: true }], // 손에 든 가방·열쇠: 한 덩어리로 손 따라
+  k7h1: [{ g: R(28, 30), rigid: true, part: 'P3' }], // 책가방: 따로 떨어진 부품 + 한 덩어리
+  k8h3: [{ g: R(17, 28), rigid: true }], // 사다리: 한 덩어리
+  k8s2: [{ g: R(0, 2), rigid: true, part: 'P1' }, { g: [48], rigid: true }, { g: [50], rope: true }], // 흔들목마 활대·가로대(따로 떨어진 부품 + 한 덩어리로 흔들림), 재갈, 고삐
+  k9s4: [{ g: R(19, 30), rigid: true, part: 'P3' }, { g: [38, 39], rigid: true, part: 'P4' }, { g: [49, 50], rigid: true }, { g: [51, 52], rigid: true }, { g: [53, 54], rigid: true }, { g: [55, 56], rigid: true }, { g: [73], rope: true }], // 엔진·보닛 판(따로 떨어진 부품)·배기관 넷: 한 덩어리씩, 쇠사슬
   k10s3: [{ g: R(19, 23), rigid: true }, { g: R(24, 28), rigid: true }, { g: [31, 40], rigid: true }, { g: [32, 33], rigid: true }, { g: [41, 42], rigid: true }], // + 영사기 몸통·렌즈·손잡이 // 필름 릴 둘: 돌며 움직임(휘지만 않게). 필름 띠는 자유롭게 움직임
-  k7s3: [R(0, 5), { g: [7], rigid: true }, { g: [14], rigid: true }, { g: [23], rigid: true }, { g: [40], rigid: true }, { g: [47], rigid: true }, { g: [64], rigid: true }, { g: [71], rigid: true }, { g: [78], rigid: true }, { g: [87], rigid: true }], // 풍금 몸·건반(멈춤), 파이프 아홉(단단히)
-  k2h2: [R(20, 39), { g: R(107, 109), rigid: true }], // 선반(멈춤), 가격표(흔들림 — 한 덩어리로)
+  k7s3: [{ g: R(0, 5), rigid: true }, { g: [7], rigid: true }, { g: [14], rigid: true }, { g: [23], rigid: true }, { g: [40], rigid: true }, { g: [47], rigid: true }, { g: [64], rigid: true }, { g: [71], rigid: true }, { g: [78], rigid: true }, { g: [87], rigid: true }], // 풍금 몸·건반(멈춤), 파이프 아홉(단단히)
+  k2h2: [{ g: R(20, 39), rigid: true }, { g: R(107, 109), rigid: true }], // 선반·가격표: 한 덩어리씩
   k7s1: [{ g: [78], rigid: true }, { g: [28], rigid: true }, { g: [27], rigid: true }], // + 경첩 // 받침대 쇠막대·가슴판: 몸 따라 움직이되 휘지 않게(쇠막대에 괴물을 고정하면 걷는 다리가 바뀌었다)
   k9s2: [{ g: [0], rigid: true }, { g: [49], rope: true }], // 배관(발가락이 감아 들고 다님 — 휘지 않게), 늘어진 붉은 끈
 };
@@ -77,6 +77,14 @@ function region(D, P, fv, hc, opt) {
   if (!hc) { hc = [0, 0, 0]; core.forEach(v => { for (let i = 0; i < 3; i++) hc[i] += P(v)[i] / core.length; }); }
   return { fv, hb, hr, core, hc, head: !!opt.head, name: opt.name };
 }
+
+// 팔다리 그룹(디자인 anat.leg/foot/arm/hand… 로 만든 그룹): motion-groups.js 출력에서 읽어 out/tags/<id>.json 에 저장
+function limbGroups(id) {
+  const f = path.join(__dirname, 'out', 'tags', id + '.json'); if (fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, 'utf8'));
+  const out = require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'motion-groups.js'), id], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  const gs = []; for (const l of out.split('\n')) { const m = l.match(/^\s*(\d+) (\S+)/); if (m && /(^|>)(leg|foot|arm|hand|finger|toe|claw)/.test(m[2])) gs.push(+m[1]); }
+  fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(gs)); return gs;
+}
 function prep(id, D0) {
   const D = D0 || JSON.parse(fs.readFileSync(`out/mesh/${id}_anim.json`)), f = headOf(id);
   const n = D.P.length / 3, P = i => [D.P[i * 3], D.P[i * 3 + 1], D.P[i * 3 + 2]], regions = [];
@@ -95,6 +103,13 @@ function prep(id, D0) {
       // fit: 움직임을 이 그룹들로만 잰다(나머지는 그대로 따라감)
       if (!Array.isArray(e) && e.pin) rg.pin = true;
       if (!Array.isArray(e) && e.rigid) rg.rigid = true;
+      // part: 따로 떨어진 부품(bake partOf)이면 그 부품 뼈만 물건 뼈로(가까운 몸 뼈까지 끌어가 굳히면 이음매가 찢어짐)
+      // 다른 따로 떨어진 부품(다리·팔 등 bake partOf)의 뼈는 물건 뼈로 끌어오지 않는다 — 물건 둘레 띠가 닿기만 해도 다리 뼈를 굳혀 다리가 덜 움직였다
+      { const cnt = {}; rg.core.forEach(v => { const j = D.J[v * 4]; const p = j && D.bones[j - 1].part; if (p) cnt[p] = (cnt[p] || 0) + 1; });
+        const own = p => (cnt[p] || 0) >= rg.core.length * .5; // (물건이 곧 그 부품일 때만 그 부품 뼈를 쓴다)
+        D.bones.forEach((b, i) => { if (b.part && !own(b.part)) { rg.hb[i + 1] = 0; rg.hr[i + 1] = 0; } });
+        rg.core = rg.core.filter(v => { const j = D.J[v * 4]; const p = j && D.bones[j - 1].part; return !p || own(p); }); }
+      if (!Array.isArray(e) && e.part) { D.bones.forEach((b, i) => { if (b.part !== e.part) { rg.hb[i + 1] = 0; rg.hr[i + 1] = 0; } }); rg.core = rg.core.filter(v => { const j = D.J[v * 4]; return j && D.bones[j - 1].part === e.part; }); }
       if (!Array.isArray(e) && e.rope && process.env.NOROPE) continue;
       if (!Array.isArray(e) && e.rope) { // 줄·사슬: 매단 곳(가장 높은 점)에서 끝으로 갈수록 움직임을 늦게 따라감
         rg.rope = true; rg.lag = e.lag ?? LAG; const r0 = e.root ?? ROOT0; let top = rg.core[0]; rg.core.forEach(v => { if (P(v)[1] > P(top)[1]) top = v; }); const a = P(top); let L = 1e-3;
@@ -109,6 +124,9 @@ function prep(id, D0) {
   // 머리: 머리 가운데(뒤통수까지 덮는 구)에서 r0 안은 1, r1 까지 줄어듦(목)
   if (f) { const r0 = f.r * .95, r1 = f.r * 1.6, fv = new Float32Array(n);
     for (let v = 0; v < n; v++) { const p = P(v), d = Math.hypot(p[0] - f.c[0], p[1] - f.c[1], p[2] - f.c[2]); fv[v] = smooth((r1 - d) / (r1 - r0)); }
+    // 팔다리는 머리에서 뺀다(머리가 바닥 가까운 기는 괴물은 발까지 머리로 묶여 발이 머리째 굳었다)
+    { const lg = limbGroups(id); if (lg.length) { const { buildOf, Gp } = require('./game-fx.js'), { C, restP } = buildOf(id), B = C.build(restP); const prims = lg.flatMap(g => (B.groups[g] ? B.groups[g].prims : []).filter(p => !p.op && p.a));
+      for (let v = 0; v < n; v++) { if (fv[v] < .01) continue; const p = P(v); let d = 1e9; for (const pr of prims) { const x = primDist(p, pr, Gp); if (x < d) d = x; if (d < .03) break; } fv[v] *= 1 - smooth((.12 - d) / (.12 - .03)); } } }
     regions.push(region(D, P, fv, f.c, { head: true, noParts: true, k: HBK, name: 'head' })); }
   // 물건끼리 뼈를 나눠 가지면 그 뼈는 몫이 가장 큰 물건 하나만 따른다(굴러 도는 바퀴가 틀을 비틀지 않게)
   for (let j = 1; j <= D.bones.length; j++) { let best = -1, bv = 0; objs.forEach((o, k) => { if (o.hb[j] > bv) { bv = o.hb[j]; best = k; } }); objs.forEach((o, k) => { if (k !== best) { o.hb[j] = 0; if (o.sb) o.sb[j] = 0; } }); }
