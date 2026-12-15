@@ -467,7 +467,8 @@ local function update(b: Body, dt: number)
 	local moving = mw > E
 	-- 엔진의 CFrame:Lerp 로 섞는다(Lua 숫자 섞기보다 훨씬 싸다). 움직이는 뼈(live)만
 	local Cc = b.C
-	local lookSet = b.lookSet
+	-- (시선 추적이 꺼져 있으면 머리 뼈 자세를 따로 적어 둘 일이 없다: 뼈마다 표 찾기를 하지 않는다 — 결과 같음)
+	local lookSet = if LOOK_ON then b.lookSet else nil
 	local WC, CC, WS, CS, AT = Cc.walk, Cc.chase, Cc.walk[1], Cc.chase[1], Cc.attack
 	local W0, W1, C0, C1 = WC[i0], WC[i1], CC[i0], CC[i1]
 	local bones = b.bones
