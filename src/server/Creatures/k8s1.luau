@@ -5,6 +5,6 @@ return Baked.creature({
 	id = "k8s1",
 	hip = 2,
 	voice = "k8s1",
-	gimmick = "scare",
+	gimmick = "plain", -- 특별한 기믹 없음(자기 영역에서 쫓고, 잡히면 목숨 하나)
 	cfg = { WanderSpeed = 6, InvestigateSpeed = 10, ChaseSpeed = 13, AgentRadius = 1.6, AgentHeight = 6 },
 })

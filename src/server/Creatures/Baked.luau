@@ -16,7 +16,7 @@ export type Spec = {
 	rootSize: Vector3?,
 	cfg: { [string]: any },
 	voice: string,
-	gimmick: string?, -- 서브 괴물 기믹(Creatures/Sub.luau): "scare" / "near" / "freeze" / "blind"
+	gimmick: string?, -- 서브 괴물 기믹(Creatures/Sub.luau): "plain" / "near" / "freeze" / "blind"
 }
 
 function Baked.sprite(id: string): any

@@ -2587,6 +2587,10 @@ local function creatureTest()
 	-- 각 괴물 앞에서 음파 → 그 괴물 그림이 보이고 걷는다
 	ask(p, "creature", "reset")
 	local results = {}
+	-- (모든 괴물을 먼저 멈춘다: 차례가 안 된 괴물이 시험 플레이어를 잡으면 카메라가 옮겨져 걸음을 못 센다)
+	for _, mm in found do
+		mm.startAt = os.clock() + 1e6
+	end
 	for id, mm in found do
 		mm.startAt = os.clock() + 1e6 -- (테스트 동안 스스로 생각하지 않게: 아래에서 직접 걷게 한다)
 		local at = mm.root.Position
@@ -2657,15 +2661,10 @@ local function creatureTest()
 		check(id .. " walks with footsteps", st ~= nil and st.steps > 0, if st then "steps " .. st.steps else "")
 		mm.hum:MoveTo(mm.root.Position)
 	end
-	-- 점프스케어만 내는 서브 괴물: 잡혀도 목숨이 그대로
+	-- 잡혀도 안 죽는 서브 괴물은 없다(예전 scare 기믹 없앰): 모든 서브 괴물은 잡히면 목숨을 잃는다
 	for _, id in def.sub do
 		local mm = found[id]
-		if mm and mm.model:GetAttribute("Gimmick") == "scare" then
-			local lives = p:GetAttribute("Lives")
-			mm.onCatch(p, mm)
-			task.wait(1)
-			check(id .. " scare-only catch keeps the player alive", p:GetAttribute("Status") == "Alive" and p:GetAttribute("Lives") == lives, tostring(p:GetAttribute("Status")) .. " lives " .. tostring(p:GetAttribute("Lives")))
-		end
+		check(id .. " has no scare-only gimmick", not (mm and mm.model:GetAttribute("Gimmick") == "scare"), mm and tostring(mm.model:GetAttribute("Gimmick")) or "-")
 	end
 	for _, mm in found do
 		check("stays in map", mm.root.Position.Y > -50)

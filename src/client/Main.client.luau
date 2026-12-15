@@ -368,10 +368,6 @@ RoundEvent.OnClientEvent:Connect(function(kind: string, data: any)
 		-- 도플갱어의 사람 모습이 터진다(조각이 흩날림)
 		DoppelFx.burst(data)
 		Audio.doppelBurst(data.at)
-	elseif kind == "Scare" then
-		-- 서브 괴물(잡혀도 죽지 않는 기믹): 점프스케어만
-		playScare({ why = "monster", creature = data.creature, voice = data.voice })
-		UI.hint("…놓아줬다. 아직 살아 있다", 3)
 	elseif kind == "LifeLost" then
 		-- 잡혔지만 목숨이 남았다: 점프스케어 → 잠깐 검은 화면 → 시작 방에서 다시(캐릭터가 생기면 화면이 걷힌다)
 		if data.userId == player.UserId then

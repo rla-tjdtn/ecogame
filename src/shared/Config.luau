@@ -239,7 +239,6 @@ Config.Creatures = {
 	HomeMargin = 1, -- 서브 괴물 방 둘레로 더 돌아다니는 칸 수
 	-- 서브 괴물 기믹 수치
 	Gimmicks = {
-		ScareCooldown = 12, -- scare: 같은 사람을 다시 놀래기까지(초)
 		Near = 14, -- near: 이 거리(스터드) 안의 소리·사람만 알아챈다
 		Freeze = 4, -- freeze: 음파를 맞으면 굳는 시간(초)
 		FreezeSight = 16, -- freeze: 보고 쫓는 거리
