@@ -203,6 +203,7 @@ local function addSegments(p: Pulse, keyBase: number, tint: Color3?)
 					-- World.attachCells 와 같은 판정(표를 만들지 않고 바로 넣는다)
 					local mx, my, mz = m.X, m.Y, m.Z
 					local x, y, z = (mx - ox) // cs, (my - oy) // cs, (mz - oz) // cs
+					local attached = false
 					if x >= 0 and y >= 0 and z >= 0 and x < nx and y < ny and z < nz then
 						for zz = math.max(0, z - 1), math.min(nz - 1, z + 1) do
 							local cz = oz + (zz + 0.5) * cs - mz
@@ -217,6 +218,7 @@ local function addSegments(p: Pulse, keyBase: number, tint: Color3?)
 											local cx = ox + (xx + 0.5) * cs - mx
 											if cyz + cx * cx <= lim and buffer.readu8(occ, xx + base) == 0 then
 												local idx = xx + base + 1
+												attached = true
 												local l = dynCell[idx]
 												if l then
 													table.insert(l, n)
@@ -226,6 +228,18 @@ local function addSegments(p: Pulse, keyBase: number, tint: Color3?)
 											end
 										end
 									end
+								end
+							end
+						end
+						-- 가까운 빈 칸이 없다(벽·바닥·다른 소품에 붙은 원통 옆면 등): 보이는 쪽(카메라 쪽) 2칸 안 빈 칸에 붙인다
+						-- (예전에는 이런 실루엣 조각이 영영 안 켜져 탱크·배관 윤곽이 군데군데 끊겼다)
+						if not attached then
+							for _, idx in World.attachFar(m, p.cam - m) do
+								local l = dynCell[idx]
+								if l then
+									table.insert(l, n)
+								else
+									dynCell[idx] = { n }
 								end
 							end
 						end
@@ -251,14 +265,8 @@ local function enterBlock(p: Pulse, b: number): number
 				local cf, size = World.viewCF[i], World.viewSize[i]
 				if (cf.Position - p.origin).Magnitude <= S.Radius + size.Magnitude / 2 then
 					list.n = 0
-					local taper = World.viewTaper[i]
-					if World.viewBall[i] then
-						Geo.ballSilhouette(cf, size, p.cam, list)
-					elseif taper then
-						Geo.coneSilhouette(cf, size, taper, p.cam, list)
-					else
-						Geo.cylinderSilhouette(cf, size, p.cam, list)
-					end
+					-- (이어진 관은 이음에서 실루엣 끝을 맞춘다: World.silhouette)
+					World.silhouette(i, p.cam, list)
 					if list.n > 0 then
 						local vid = viewIds[i]
 						if not vid then

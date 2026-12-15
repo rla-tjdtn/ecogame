@@ -222,7 +222,7 @@ local function sizeKey(len: number, mid: Vector3, cam: Vector3): (number, number
 	return li * 32 + wi, w, li * LEN_STEP
 end
 
-local function place(rec: Rec, a: Vector3, b: Vector3, sk: number, w: number, l: number)
+local function place(rec: Rec, a: Vector3, b: Vector3, sk: number, w: number, l: number, cam: Vector3?)
 	framePlace += 1
 	rec.a, rec.b = a, b
 	if rec.sk ~= sk then
@@ -233,7 +233,18 @@ local function place(rec: Rec, a: Vector3, b: Vector3, sk: number, w: number, l:
 	local mid = (a + b) / 2
 	rec.m = mid
 	local d = b - a
+	-- 선 파트는 단면이 정사각형이라 모서리 쪽에서 보면 √2(1.4)배 굵어 보였다: 한 면이 카메라를 보게 돌린다(굵기가 어느 방향 선이든 같다)
 	local up = if math.abs(d.Y) > 0.98 * d.Magnitude then Vector3.xAxis else Vector3.yAxis
+	if cam then
+		local v = cam - mid
+		local L2 = d:Dot(d)
+		if L2 > 1e-8 then
+			local perp = v - d * (v:Dot(d) / L2)
+			if perp.Magnitude > 1e-3 then
+				up = perp.Unit
+			end
+		end
+	end
 	table.insert(moveParts, rec.part)
 	table.insert(moveCFs, CFrame.lookAt(mid, b, up))
 end
@@ -288,7 +299,8 @@ function Lines.show(a: Vector3, b: Vector3, now: number, peak: number, key: numb
 			rec.tint = tint
 			-- (그 자리 그대로면 옮기지 않는다: 서서 여러 번 쏠 때)
 			if replace and (rec.a ~= a or rec.b ~= b) then
-				place(rec, a, b, sizeKey(len, (a + b) / 2, cam))
+				local sk, w, l = sizeKey(len, (a + b) / 2, cam)
+				place(rec, a, b, sk, w, l, cam)
 			end
 			return
 		end
@@ -298,7 +310,7 @@ function Lines.show(a: Vector3, b: Vector3, now: number, peak: number, key: numb
 	if not rec then
 		return
 	end
-	place(rec, a, b, sk, w, l)
+	place(rec, a, b, sk, w, l, cam)
 	rec.on = true
 	rec.t0 = now
 	rec.peak = peak

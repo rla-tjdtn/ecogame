@@ -5,8 +5,9 @@ const { T, Rx, Ry, Rz, roundRect, arc2 } = require('../lib/model.js');
 // 플랜지: 원점 = 플랜지 가운데, -z = 배관 진행 방향. 기준 반지름 1(dress 가 (fr, fr, 1) 로 늘린다)
 function flange(m, bolts) {
   // 두 장 맞붙은 플랜지(가운데 이음 홈) + 양쪽 배관 목(허브)
-  m.cyl([0, 0, 0.18], [0, 0, 0.02], 1, { seg: 24 });
-  m.cyl([0, 0, -0.02], [0, 0, -0.18], 1, { seg: 24 });
+  // (선: 바깥 두 면 고리만. 예전에는 판마다 양 끝 고리 = 0.04~0.16 간격 고리 넷이 겹쳐 비스듬히 보면 두꺼운 띠처럼 뭉개졌다)
+  m.cyl([0, 0, 0.18], [0, 0, 0.02], 1, { seg: 24, caps: false, rings: [0] });
+  m.cyl([0, 0, -0.02], [0, 0, -0.18], 1, { seg: 24, caps: false, rings: [1] });
   m.cone([0, 0, 0.18], [0, 0, 0.34], 0.86, 0.76, { seg: 20, caps: false, silhouette: false, lines: 'none' });
   m.cone([0, 0, -0.18], [0, 0, -0.34], 0.86, 0.76, { seg: 20, caps: false, silhouette: false, lines: 'none' });
   if (bolts) for (let i = 0; i < 6; i++) {

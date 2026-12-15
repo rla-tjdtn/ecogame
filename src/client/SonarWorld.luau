@@ -38,6 +38,14 @@ World.viewBlocks = {} :: { [number]: { number } }
 -- (소품 메시는 파트 하나에 실루엣 항목이 여럿: 항목마다 고유 키(선 번호가 겹치지 않게)·원뿔대 비율)
 World.viewKey = {} :: { [number]: any }
 World.viewTaper = {} :: { [number]: number }
+-- (이어진 관: 같은 소품의 원통 항목이 끝을 맞대면 a 끝·b 끝의 이웃(+j = j 의 a 끝, -j = b 끝) — 실루엣 선 끝을 이음에서 맞춘다, World.silhouette)
+World.viewPrev = {} :: { [number]: number }
+World.viewNext = {} :: { [number]: number }
+-- (시험·진단) 정적 선분마다 어느 파트의 선인가, 합친 토막 수, 뺀 잡선 수
+World.SPart = {} :: { BasePart }
+World.merged = 0
+World.isolatedDropped = 0
+World.runCount = 0
 World.BLOCK = 4
 World.bnx, World.bny, World.bnz = 0, 0, 0
 -- 격자
@@ -236,6 +244,85 @@ function World.attachFar(mid: Vector3, out: Vector3?): { number }
 	return res
 end
 
+-- 실루엣·움직이는 부품 선 조각이 음파를 받을 칸: 가까운 빈 칸, 없으면 보이는 쪽(out = 조각에서 카메라 쪽) 2칸 안
+-- (예전에는 가까운 칸만 봐서 벽·바닥·다른 소품에 붙은 원통 실루엣 조각이 영영 안 켜져 탱크 윤곽이 군데군데 끊겼다)
+function World.attachView(m: Vector3, out: Vector3?): { number }
+	local c = World.attachCells(m)
+	if #c == 0 then
+		c = World.attachFar(m, out)
+	end
+	return c
+end
+
+-- ── 원통·원뿔대·구 실루엣(보는 위치 cam) ──
+local function silOf(i: number, cam: Vector3, out: Geo.EdgeList)
+	local cf, size = World.viewCF[i], World.viewSize[i]
+	local taper = World.viewTaper[i]
+	if World.viewBall[i] then
+		Geo.ballSilhouette(cf, size, cam, out)
+	elseif taper then
+		Geo.coneSilhouette(cf, size, taper, cam, out)
+	else
+		Geo.cylinderSilhouette(cf, size, cam, out)
+	end
+end
+local jointList = Geo.newList()
+-- 항목 i 의 실루엣을 out 에 더한다. 이어진 관이면 이음마다 이웃 원통 실루엣 끝과 같은 점(두 끝의 가운데를 관 표면으로)으로 맞춘다
+-- (예전에는 꺾인 관의 마디마다 두 원통 실루엣 끝이 어긋나 선이 끊기거나 엇갈려 여러 줄 겹친 띠처럼 보였다)
+function World.silhouette(i: number, cam: Vector3, out: Geo.EdgeList)
+	local n0 = out.n
+	silOf(i, cam, out)
+	local prev, nxt = World.viewPrev[i], World.viewNext[i]
+	-- (실루엣 2줄, 가는 원통이면 끝막음 짧은 선 2줄이 더: n0+3 = a 끝, n0+4 = b 끝)
+	local got = out.n - n0
+	if (got ~= 2 and got ~= 4) or not (prev or nxt) then
+		return
+	end
+	local cf, size = World.viewCF[i], World.viewSize[i]
+	local r1 = math.min(size.Y, size.Z) / 2
+	local hx = size.X / 2
+	for side = 1, 2 do
+		-- side 1 = 내 a 끝(-hx, out.A), 2 = 내 b 끝(+hx, out.B). 이웃 번호: +j 면 j 의 a 끝, -j 면 b 끝이 이음
+		local link = if side == 1 then prev else nxt
+		if link then
+			local nb = math.abs(link)
+			local theirB = link < 0
+			jointList.n = 0
+			silOf(nb, cam, jointList)
+			if jointList.n >= 2 then
+				local ncf, nsize = World.viewCF[nb], World.viewSize[nb]
+				local mine = if side == 1 then cf * Vector3.new(-hx, 0, 0) else cf * Vector3.new(hx, 0, 0)
+				local theirs = if theirB then ncf * Vector3.new(nsize.X / 2, 0, 0) else ncf * Vector3.new(-nsize.X / 2, 0, 0)
+				local J = (mine + theirs) / 2
+				-- 이음 쪽 끝막음 선은 관 속이라 그리지 않는다(길이 0 → 조각을 만들지 않는다)
+				if got == 4 then
+					out.A[n0 + 2 + side] = J
+					out.B[n0 + 2 + side] = J
+				end
+				local r = if side == 1 then r1 else r1 * (World.viewTaper[i] or 1)
+				local Q1 = if theirB then jointList.B[1] else jointList.A[1]
+				local Q2 = if theirB then jointList.B[2] else jointList.A[2]
+				for k = n0 + 1, n0 + 2 do
+					local P = if side == 1 then out.A[k] else out.B[k]
+					local Q = if (Q1 - P).Magnitude <= (Q2 - P).Magnitude then Q1 else Q2
+					if (Q - P).Magnitude < r * 1.6 then
+						local M = (P + Q) / 2
+						local v = M - J
+						if v.Magnitude > 1e-4 then
+							M = J + v.Unit * r
+						end
+						if side == 1 then
+							out.A[k] = M
+						else
+							out.B[k] = M
+						end
+					end
+				end
+			end
+		end
+	end
+end
+
 -- ── 문(닫히면 막고 열리면 통과) ──
 local function refreshDoor(d)
 	local open = d.model:GetAttribute("Open") == true
@@ -349,6 +436,7 @@ function World.build(stage: Folder)
 	World.cellSegs = {}
 	World.viewParts, World.viewCF, World.viewSize, World.viewBall, World.viewBlocks = {}, {}, {}, {}, {}
 	World.viewKey, World.viewTaper = {}, {}
+	World.viewPrev, World.viewNext = {}, {}
 
 	-- 정적 파트
 	local statics: { BasePart } = {}
@@ -490,6 +578,12 @@ function World.build(stage: Folder)
 	local SOut: { [number]: Vector3? } = {} -- 선분이 바깥(보이는 쪽)으로 향하는 방향(두 면 법선의 합)
 	local segLen = S.SegmentLength
 	local n = 0
+	-- 모서리 토막(아직 SegmentLength 로 나누기 전): 모은 뒤 겹선을 합치고 떠 있는 잡선을 빼고 나서 나눈다
+	local RA: { Vector3 }, RB: { Vector3 }, RL: { number } = {}, {}, {}
+	local ROut: { Vector3 | false } = {}
+	local RPart: { BasePart } = {}
+	local nr = 0
+	local MIN_RUN, MIN_CUT = 0.06, 0.25
 	for _, p in statics do
 		-- (SonarHidden: 메시로 바꿔 입힌 소품의 숨긴 기본 도형 — 충돌·음파 막기·묻힌 선 판정은 그대로, 선만 없음)
 		local hidden = p:GetAttribute("SonarHidden") == true
@@ -553,17 +647,15 @@ function World.build(stage: Folder)
 					for _, run in runs do
 						local t0, t1 = run[1], run[2]
 						local rl = (t1 - t0) * len
-						if rl > 0.05 then
-							local k = math.max(1, math.ceil(rl / segLen))
-							for s = 0, k - 1 do
-								local pa = a + d * (t0 + (t1 - t0) * s / k)
-								local pb = a + d * (t0 + (t1 - t0) * (s + 1) / k)
-								n += 1
-								SA[n] = pa
-								SB[n] = pb
-								SM[n] = (pa + pb) / 2
-								SOut[n] = if n1 and n2 then (n1 :: Vector3) + (n2 :: Vector3) else nil
-							end
+						-- (묻힌 부분에 잘리고 남은 짧은 토막은 버린다: 다른 도형 모서리에 걸쳐 남은 조각이 점처럼 흩어져 보였다)
+						local cut = t0 > 1e-4 or t1 < 1 - 1e-4
+						if rl > (if cut then MIN_CUT else MIN_RUN) then
+							nr += 1
+							RA[nr] = a + d * t0
+							RB[nr] = a + d * t1
+							RL[nr] = rl
+							ROut[nr] = if n1 and n2 then (n1 :: Vector3) + (n2 :: Vector3) else false
+							RPart[nr] = p
 						end
 					end
 					if #runs == 0 then
@@ -603,15 +695,262 @@ function World.build(stage: Folder)
 		if not hidden then
 			local shape = Geo.shapeOf(p)
 			if shape == "Mesh" then
+				local first = #World.viewParts + 1
 				Geo.meshViews(p, function(cf: CFrame, sz: Vector3, ball: boolean, taper: number?)
 					addView(cf, sz, ball, taper, {}) -- (항목마다 새 키)
 				end)
+				-- 이어진 관: 같은 소품의 원통·원뿔대 항목 둘이 끝을 맞대고(0.03 안) 그 끝 반지름이 같으면 잇는다
+				-- (m.tube 는 마디마다 원통 하나씩, 회전체는 구간마다 원뿔대 하나씩 넣는다). 한 끝에 이웃이 하나일 때만.
+				local last = #World.viewParts
+				local function endOf(i: number, b: boolean): (Vector3, number)
+					local c, sz = World.viewCF[i], World.viewSize[i]
+					local r = math.min(sz.Y, sz.Z) / 2
+					if b then
+						return c * Vector3.new(sz.X / 2, 0, 0), r * (World.viewTaper[i] or 1)
+					end
+					return c * Vector3.new(-sz.X / 2, 0, 0), r
+				end
+				do
+					local cnt: { [number]: number } = {}
+					local link: { [number]: number } = {}
+					-- 끝점을 0.02 격자로 모아 같은 칸끼리만 비교한다(항목이 많은 소품도 빠르게)
+					local grid: { [string]: { number } } = {}
+					for i = first, last do
+						if not World.viewBall[i] then
+							for e = 0, 1 do
+								local pnt = endOf(i, e == 1)
+								local key = math.floor(pnt.X * 50 + 0.5) .. "," .. math.floor(pnt.Y * 50 + 0.5) .. "," .. math.floor(pnt.Z * 50 + 0.5)
+								local l = grid[key]
+								if l then
+									table.insert(l, i * 2 + e)
+								else
+									grid[key] = { i * 2 + e }
+								end
+							end
+						end
+					end
+					for _, l in grid do
+						for x = 1, #l do
+							for y = x + 1, #l do
+								local ki, kj = l[x], l[y]
+								local i, ei, j, ej = ki // 2, ki % 2, kj // 2, kj % 2
+								if i ~= j then
+									local _, ri = endOf(i, ei == 1)
+									local _, rj = endOf(j, ej == 1)
+									if math.abs(ri - rj) < 0.02 * ri + 0.002 then
+										-- 이웃 = 부호 있는 번호(+j = j 의 a 끝, -j = b 끝)
+										cnt[ki] = (cnt[ki] or 0) + 1
+										cnt[kj] = (cnt[kj] or 0) + 1
+										link[ki] = if ej == 1 then -j else j
+										link[kj] = if ei == 1 then -i else i
+									end
+								end
+							end
+						end
+					end
+					for k, nb in link do
+						if cnt[k] == 1 and cnt[math.abs(nb) * 2 + (if nb < 0 then 1 else 0)] == 1 then
+							if k % 2 == 0 then
+								World.viewPrev[k // 2] = nb
+							else
+								World.viewNext[k // 2] = nb
+							end
+						end
+					end
+				end
 			elseif Geo.hasViewEdges(p) then
 				addView(p.CFrame, p.Size, shape == "Ball", nil, nil)
 			end
 		end
 		yieldSometimes()
 	end
+
+	-- ── 겹선 합치기 ──
+	-- 같은 자리(또는 MERGE_TOL 안 나란히)에 겹친 모서리는 한 줄만 남긴다: 맞붙은 상자 둘의 같은 모서리, 얇은 판의 위·아래 윤곽(0.06 간격),
+	-- 메시 선과 남은 기본 도형 선 등. 예전에는 두 줄이 조금 어긋나 겹쳐 두껍고 들쭉날쭉한 띠처럼 보였다.
+	-- 긴 토막부터 받아들이고, 뒤 토막은 이미 받아들인 토막과 겹치는 구간을 빼고 남은 부분만 받는다.
+	local MERGE_TOL, MERGE_COS, KEEP_MIN = 0.12, 0.995, 0.15
+	local MB = 4 -- 버킷(스터드)
+	local order = table.create(nr)
+	for i = 1, nr do
+		order[i] = i
+	end
+	-- (길이가 거의 같으면 위쪽 선을 먼저: 얇은 판의 위·아래 윤곽 중 아래 선은 판·받침 몸에 가려 가늘게만 보인다)
+	local RY: { number } = table.create(nr)
+	local RQ: { number } = table.create(nr) -- 길이 0.02스터드 단계(정렬 기준이 일관되게)
+	for i = 1, nr do
+		RY[i] = RA[i].Y + RB[i].Y
+		RQ[i] = math.floor(RL[i] * 50)
+	end
+	table.sort(order, function(x, y)
+		if RQ[x] ~= RQ[y] then
+			return RQ[x] > RQ[y]
+		end
+		if RY[x] ~= RY[y] then
+			return RY[x] > RY[y]
+		end
+		return x < y
+	end)
+	local PA: { Vector3 }, PB: { Vector3 }, PU: { Vector3 }, PL: { number } = {}, {}, {}, {}
+	local POut: { Vector3 | false } = {}
+	local PPart: { BasePart } = {}
+	local np = 0
+	local pbk: { [number]: { number } } = {}
+	local stamp: { number } = {}
+	local stampN = 0
+	-- 상자(가운데 c, 반폭 h)에 걸치는 버킷마다 fn
+	local function eachBucket(a: Vector3, b: Vector3, pad: number, fn: (k: number) -> ())
+		local x0, x1 = math.min(a.X, b.X) - pad, math.max(a.X, b.X) + pad
+		local y0, y1 = math.min(a.Y, b.Y) - pad, math.max(a.Y, b.Y) + pad
+		local z0, z1 = math.min(a.Z, b.Z) - pad, math.max(a.Z, b.Z) + pad
+		for z = z0 // MB, z1 // MB do
+			for y = y0 // MB, y1 // MB do
+				for x = x0 // MB, x1 // MB do
+					fn(vkey(x, y, z))
+				end
+			end
+		end
+	end
+	local function addPiece(a: Vector3, b: Vector3, u: Vector3, L: number, out: Vector3 | false, part: BasePart)
+		np += 1
+		PA[np], PB[np], PU[np], PL[np], POut[np], PPart[np] = a, b, u, L, out, part
+		stamp[np] = 0
+		local id = np
+		eachBucket(a, b, 0, function(k: number)
+			local l = pbk[k]
+			if l then
+				table.insert(l, id)
+			else
+				pbk[k] = { id }
+			end
+		end)
+	end
+	local merged = 0
+	for oi = 1, nr do
+		local r = order[oi]
+		local a, b, L = RA[r], RB[r], RL[r]
+		local u = (b - a) / L
+		stampN += 1
+		local cover: { { number } } = {}
+		eachBucket(a, b, MERGE_TOL, function(k: number)
+			local l = pbk[k]
+			if not l then
+				return
+			end
+			for _, q in l do
+				if stamp[q] ~= stampN then
+					stamp[q] = stampN
+					local uq = PU[q]
+					if math.abs(u:Dot(uq)) > MERGE_COS then
+						local qa, qb = PA[q], PB[q]
+						-- 두 토막이 같은 직선 위(MERGE_TOL 안)인가: 이 토막 직선까지 q 의 두 끝 거리
+						local va, vb = qa - a, qb - a
+						local ta, tb = va:Dot(u), vb:Dot(u)
+						if (va - u * ta).Magnitude < MERGE_TOL and (vb - u * tb).Magnitude < MERGE_TOL then
+							local lo, hi = math.max(0, math.min(ta, tb)), math.min(L, math.max(ta, tb))
+							if hi - lo > 0.02 then
+								table.insert(cover, { lo, hi })
+							end
+						end
+					end
+				end
+			end
+		end)
+		if #cover == 0 then
+			addPiece(a, b, u, L, ROut[r], RPart[r])
+		else
+			merged += 1
+			table.sort(cover, function(x, y)
+				return x[1] < y[1]
+			end)
+			-- 덮이지 않은 구간만 남긴다
+			local pos = 0
+			local function keep(t0: number, t1: number)
+				if t1 - t0 > KEEP_MIN then
+					addPiece(a + u * t0, a + u * t1, u, t1 - t0, ROut[r], RPart[r])
+				end
+			end
+			for _, c in cover do
+				if c[1] > pos then
+					keep(pos, c[1])
+				end
+				pos = math.max(pos, c[2])
+			end
+			if pos < L then
+				keep(pos, L)
+			end
+		end
+		if oi % 200 == 0 then
+			yieldSometimes()
+		end
+	end
+	-- ── 떠 있는 잡선 빼기 ──
+	-- 짧은데(ISO_LEN 미만) 양 끝 어디에도 다른 선이 닿지 않는 토막(묻힌 선 자르기에 남은 부스러기·메시 선 부스러기)
+	local ISO_LEN, ISO_TOUCH = 0.5, 0.1
+	local function touches(p: Vector3, self: number): boolean
+		local l = pbk[vkey(p.X // MB, p.Y // MB, p.Z // MB)]
+		if l then
+			for _, q in l do
+				if q ~= self then
+					local qa = PA[q]
+					local t = math.clamp((p - qa):Dot(PU[q]), 0, PL[q])
+					if (p - (qa + PU[q] * t)).Magnitude < ISO_TOUCH then
+						return true
+					end
+				end
+			end
+		end
+		-- (버킷 경계 근처는 이웃 버킷도 본다)
+		for _, o in { Vector3.new(ISO_TOUCH, 0, 0), Vector3.new(-ISO_TOUCH, 0, 0), Vector3.new(0, ISO_TOUCH, 0), Vector3.new(0, -ISO_TOUCH, 0), Vector3.new(0, 0, ISO_TOUCH), Vector3.new(0, 0, -ISO_TOUCH) } do
+			local p2 = p + o
+			local k2 = vkey(p2.X // MB, p2.Y // MB, p2.Z // MB)
+			if k2 ~= vkey(p.X // MB, p.Y // MB, p.Z // MB) then
+				local l2 = pbk[k2]
+				if l2 then
+					for _, q in l2 do
+						if q ~= self then
+							local qa = PA[q]
+							local t = math.clamp((p - qa):Dot(PU[q]), 0, PL[q])
+							if (p - (qa + PU[q] * t)).Magnitude < ISO_TOUCH then
+								return true
+							end
+						end
+					end
+				end
+			end
+		end
+		return false
+	end
+	local isolated = 0
+	World.SPart = {}
+	local SPart = World.SPart
+	for q = 1, np do
+		local L = PL[q]
+		if L < ISO_LEN and not touches(PA[q], q) and not touches(PB[q], q) then
+			isolated += 1
+			continue
+		end
+		-- 긴 모서리를 SegmentLength 이하로 나눈다(가까운 쪽부터 그려지게)
+		local a, d = PA[q], PB[q] - PA[q]
+		local k = math.max(1, math.ceil(L / segLen))
+		local out = POut[q]
+		for s = 0, k - 1 do
+			local pa = a + d * (s / k)
+			local pb = a + d * ((s + 1) / k)
+			n += 1
+			SA[n] = pa
+			SB[n] = pb
+			SM[n] = (pa + pb) / 2
+			SOut[n] = if out then out else nil
+			SPart[n] = PPart[q]
+		end
+		if q % 500 == 0 then
+			yieldSometimes()
+		end
+	end
+	World.merged = merged
+	World.isolatedDropped = isolated
+	World.runCount = nr
 	World.segCount = n
 
 	-- 선분 ↔ 복셀

@@ -6417,16 +6417,16 @@ return {
 		s = { -1.16,-6.19,-1.16,-1.16,5.83,-1.16,-1.16,-6.19,1.16,-1.16,5.83,1.16,1.16,-6.19,-1.16,1.16,5.83,-1.16,1.16,-6.19,1.16,1.16,5.83,1.16,-1.68,-6.22,-1.68,1.68,-6.22,-1.68,-1.68,-6.22,-1.68,-1.68,-6.22,1.68,-1.68,-6.22,1.68,1.68,-6.22,1.68,1.68,-6.22,-1.68,1.68,-6.22,1.68,-1.58,5.82,-1.58,1.58,5.82,-1.58,-1.58,5.82,-1.58,-1.58,5.82,1.58,-1.58,5.82,1.58,1.58,5.82,1.58,1.58,5.82,-1.58,1.58,5.82,1.58,-1.58,6.98,-1.58,1.58,6.98,-1.58,-1.58,6.98,-1.58,-1.58,6.98,1.58,-1.58,6.98,1.58,1.58,6.98,1.58,1.58,6.98,-1.58,1.58,6.98,1.58,-1.2,-2.4,1.21,1.2,-2.4,1.21,1.2,-2.4,1.21,1.2,-2.4,-1.2,-1.2,2.2,1.21,1.2,2.2,1.21,1.2,2.2,1.21,1.2,2.2,-1.2,0.3,-4.8,1.21,0.75,-4.1,1.21,0.75,-4.1,1.21,0.55,-3.7,1.21 },
 		v = {  },
 	},
-	["Kit.PipeFlange"] = { -- 삼각형 120, 선 48
+	["Kit.PipeFlange"] = { -- 삼각형 120, 선 26
 		z = { 1.94,1.97,0.68 },
 		c = { 0.03,0,0 },
-		s = { 0.97,0,0.18,0.81,-0.54,0.18,0.81,-0.54,0.18,0.39,-0.91,0.18,0.39,-0.91,0.18,-0.17,-0.99,0.18,-0.17,-0.99,0.18,-0.69,-0.76,0.18,-0.69,-0.76,0.18,-0.99,-0.28,0.18,-0.99,-0.28,0.18,-0.99,0.28,0.18,-0.99,0.28,0.18,-0.69,0.76,0.18,-0.69,0.76,0.18,-0.17,0.99,0.18,-0.17,0.99,0.18,0.39,0.91,0.18,0.39,0.91,0.18,0.81,0.54,0.18,0.81,0.54,0.18,0.97,0,0.18,0.97,0,0.02,0.81,-0.54,0.02,0.81,-0.54,0.02,0.39,-0.91,0.02,0.39,-0.91,0.02,-0.17,-0.99,0.02,-0.17,-0.99,0.02,-0.69,-0.76,0.02,-0.69,-0.76,0.02,-0.99,-0.28,0.02,-0.99,-0.28,0.02,-0.99,0.28,0.02,-0.99,0.28,0.02,-0.69,0.76,0.02,-0.69,0.76,0.02,-0.17,0.99,0.02,-0.17,0.99,0.02,0.39,0.91,0.02,0.39,0.91,0.02,0.81,0.54,0.02,0.81,0.54,0.02,0.97,0,0.02,0.97,0,-0.02,0.81,-0.54,-0.02,0.81,-0.54,-0.02,0.39,-0.91,-0.02,0.39,-0.91,-0.02,-0.17,-0.99,-0.02,-0.17,-0.99,-0.02,-0.69,-0.76,-0.02,-0.69,-0.76,-0.02,-0.99,-0.28,-0.02,-0.99,-0.28,-0.02,-0.99,0.28,-0.02,-0.99,0.28,-0.02,-0.69,0.76,-0.02,-0.69,0.76,-0.02,-0.17,0.99,-0.02,-0.17,0.99,-0.02,0.39,0.91,-0.02,0.39,0.91,-0.02,0.81,0.54,-0.02,0.81,0.54,-0.02,0.97,0,-0.02,0.97,0,-0.18,0.81,-0.54,-0.18,0.81,-0.54,-0.18,0.39,-0.91,-0.18,0.39,-0.91,-0.18,-0.17,-0.99,-0.18,-0.17,-0.99,-0.18,-0.69,-0.76,-0.18,-0.69,-0.76,-0.18,-0.99,-0.28,-0.18,-0.99,-0.28,-0.18,-0.99,0.28,-0.18,-0.99,0.28,-0.18,-0.69,0.76,-0.18,-0.69,0.76,-0.18,-0.17,0.99,-0.18,-0.17,0.99,-0.18,0.39,0.91,-0.18,0.39,0.91,-0.18,0.81,0.54,-0.18,0.81,0.54,-0.18,0.97,0,-0.18 },
+		s = { 0.97,0,0.18,0.81,-0.54,0.18,0.81,-0.54,0.18,0.39,-0.91,0.18,0.39,-0.91,0.18,-0.17,-0.99,0.18,-0.17,-0.99,0.18,-0.69,-0.76,0.18,-0.69,-0.76,0.18,-0.99,-0.28,0.18,-0.99,-0.28,0.18,-0.99,0.28,0.18,-0.99,0.28,0.18,-0.69,0.76,0.18,-0.69,0.76,0.18,-0.17,0.99,0.18,-0.17,0.99,0.18,0.39,0.91,0.18,0.39,0.91,0.18,0.81,0.54,0.18,0.81,0.54,0.18,0.97,0,0.18,0.97,0,-0.18,0.81,-0.54,-0.18,0.81,-0.54,-0.18,0.39,-0.91,-0.18,0.39,-0.91,-0.18,-0.17,-0.99,-0.18,-0.17,-0.99,-0.18,-0.69,-0.76,-0.18,-0.69,-0.76,-0.18,-0.99,-0.28,-0.18,-0.99,-0.28,-0.18,-0.99,0.28,-0.18,-0.99,0.28,-0.18,-0.69,0.76,-0.18,-0.69,0.76,-0.18,-0.17,0.99,-0.18,-0.17,0.99,-0.18,0.39,0.91,-0.18,0.39,0.91,-0.18,0.81,0.54,-0.18,0.81,0.54,-0.18,0.97,0,-0.18 },
 		v = { 0,-0.03,0,0.18,-0.03,0,0.02,1,1,0,-0.03,0,-0.02,-0.03,0,-0.18,1,1 },
 	},
-	["Kit.PipeFlangeBolted"] = { -- 삼각형 264, 선 60
+	["Kit.PipeFlangeBolted"] = { -- 삼각형 264, 선 38
 		z = { 1.94,1.97,0.68 },
 		c = { 0.03,0,0 },
-		s = { 0.97,0,0.18,0.81,-0.54,0.18,0.81,-0.54,0.18,0.39,-0.91,0.18,0.39,-0.91,0.18,-0.17,-0.99,0.18,-0.17,-0.99,0.18,-0.69,-0.76,0.18,-0.69,-0.76,0.18,-0.99,-0.28,0.18,-0.99,-0.28,0.18,-0.99,0.28,0.18,-0.99,0.28,0.18,-0.69,0.76,0.18,-0.69,0.76,0.18,-0.17,0.99,0.18,-0.17,0.99,0.18,0.39,0.91,0.18,0.39,0.91,0.18,0.81,0.54,0.18,0.81,0.54,0.18,0.97,0,0.18,0.97,0,0.02,0.81,-0.54,0.02,0.81,-0.54,0.02,0.39,-0.91,0.02,0.39,-0.91,0.02,-0.17,-0.99,0.02,-0.17,-0.99,0.02,-0.69,-0.76,0.02,-0.69,-0.76,0.02,-0.99,-0.28,0.02,-0.99,-0.28,0.02,-0.99,0.28,0.02,-0.99,0.28,0.02,-0.69,0.76,0.02,-0.69,0.76,0.02,-0.17,0.99,0.02,-0.17,0.99,0.02,0.39,0.91,0.02,0.39,0.91,0.02,0.81,0.54,0.02,0.81,0.54,0.02,0.97,0,0.02,0.97,0,-0.02,0.81,-0.54,-0.02,0.81,-0.54,-0.02,0.39,-0.91,-0.02,0.39,-0.91,-0.02,-0.17,-0.99,-0.02,-0.17,-0.99,-0.02,-0.69,-0.76,-0.02,-0.69,-0.76,-0.02,-0.99,-0.28,-0.02,-0.99,-0.28,-0.02,-0.99,0.28,-0.02,-0.99,0.28,-0.02,-0.69,0.76,-0.02,-0.69,0.76,-0.02,-0.17,0.99,-0.02,-0.17,0.99,-0.02,0.39,0.91,-0.02,0.39,0.91,-0.02,0.81,0.54,-0.02,0.81,0.54,-0.02,0.97,0,-0.02,0.97,0,-0.18,0.81,-0.54,-0.18,0.81,-0.54,-0.18,0.39,-0.91,-0.18,0.39,-0.91,-0.18,-0.17,-0.99,-0.18,-0.17,-0.99,-0.18,-0.69,-0.76,-0.18,-0.69,-0.76,-0.18,-0.99,-0.28,-0.18,-0.99,-0.28,-0.18,-0.99,0.28,-0.18,-0.99,0.28,-0.18,-0.69,0.76,-0.18,-0.69,0.76,-0.18,-0.17,0.99,-0.18,-0.17,0.99,-0.18,0.39,0.91,-0.18,0.39,0.91,-0.18,0.81,0.54,-0.18,0.81,0.54,-0.18,0.97,0,-0.18,0.76,0.25,0.42,0.76,0.25,0.12,0.76,0.25,-0.18,0.76,0.25,-0.42,0.15,0.81,0.42,0.15,0.81,0.12,0.15,0.81,-0.18,0.15,0.81,-0.42,-0.64,0.56,0.42,-0.64,0.56,0.12,-0.64,0.56,-0.18,-0.64,0.56,-0.42,-0.82,-0.25,0.42,-0.82,-0.25,0.12,-0.82,-0.25,-0.18,-0.82,-0.25,-0.42,-0.21,-0.81,0.42,-0.21,-0.81,0.12,-0.21,-0.81,-0.18,-0.21,-0.81,-0.42,0.58,-0.56,0.42,0.58,-0.56,0.12,0.58,-0.56,-0.18,0.58,-0.56,-0.42 },
+		s = { 0.97,0,0.18,0.81,-0.54,0.18,0.81,-0.54,0.18,0.39,-0.91,0.18,0.39,-0.91,0.18,-0.17,-0.99,0.18,-0.17,-0.99,0.18,-0.69,-0.76,0.18,-0.69,-0.76,0.18,-0.99,-0.28,0.18,-0.99,-0.28,0.18,-0.99,0.28,0.18,-0.99,0.28,0.18,-0.69,0.76,0.18,-0.69,0.76,0.18,-0.17,0.99,0.18,-0.17,0.99,0.18,0.39,0.91,0.18,0.39,0.91,0.18,0.81,0.54,0.18,0.81,0.54,0.18,0.97,0,0.18,0.97,0,-0.18,0.81,-0.54,-0.18,0.81,-0.54,-0.18,0.39,-0.91,-0.18,0.39,-0.91,-0.18,-0.17,-0.99,-0.18,-0.17,-0.99,-0.18,-0.69,-0.76,-0.18,-0.69,-0.76,-0.18,-0.99,-0.28,-0.18,-0.99,-0.28,-0.18,-0.99,0.28,-0.18,-0.99,0.28,-0.18,-0.69,0.76,-0.18,-0.69,0.76,-0.18,-0.17,0.99,-0.18,-0.17,0.99,-0.18,0.39,0.91,-0.18,0.39,0.91,-0.18,0.81,0.54,-0.18,0.81,0.54,-0.18,0.97,0,-0.18,0.76,0.25,0.42,0.76,0.25,0.12,0.76,0.25,-0.18,0.76,0.25,-0.42,0.15,0.81,0.42,0.15,0.81,0.12,0.15,0.81,-0.18,0.15,0.81,-0.42,-0.64,0.56,0.42,-0.64,0.56,0.12,-0.64,0.56,-0.18,-0.64,0.56,-0.42,-0.82,-0.25,0.42,-0.82,-0.25,0.12,-0.82,-0.25,-0.18,-0.82,-0.25,-0.42,-0.21,-0.81,0.42,-0.21,-0.81,0.12,-0.21,-0.81,-0.18,-0.21,-0.81,-0.42,0.58,-0.56,0.42,0.58,-0.56,0.12,0.58,-0.56,-0.18,0.58,-0.56,-0.42 },
 		v = { 0,-0.03,0,0.18,-0.03,0,0.02,1,1,0,-0.03,0,-0.02,-0.03,0,-0.18,1,1 },
 	},
 	["Kit.Railing"] = { -- 삼각형 128, 선 56
@@ -32843,6 +32843,8 @@ task.spawn(function()
 			revealTest()
 		elseif args.Test == "propmesh" or args.Test == "propshot" then
 			require(script.Parent.TestPropMesh)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
+		elseif args.Test == "lineqa" or args.Test == "lineshot" then
+			require(script.Parent.TestSonarLines)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
 		elseif args.Test == "netaudio" or args.Test == "netflood" then
 			require(script.Parent.TestNetAudio)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
 		elseif args.Test == "stuckqa" then
@@ -33420,6 +33422,257 @@ end
       </Item>
       <Item class="ModuleScript" referent="275">
         <Properties>
+          <string name="Name">TestSonarLines</string>
+          <string name="Source"><![CDATA[--!nonstrict
+-- (자동 테스트 전용) 음파 선 품질(docs/sonar-lines-qa.md).
+--   lineqa  (STAGE=n 이면 그 장만, 0 이면 1~10장): 장마다 SonarQA 숫자(겹선·짧은 조각·떠 있는 선·못 붙는 선분·실루엣 누락·관 이음 어긋남)
+--           + 팀원 넷이 한꺼번에 쏘는 장면에서 선 풀 부족(dropped)
+--   lineshot (STAGE=n 이면 그 장만): 장마다 같은 자리(탱크·배관 기계, 기둥, 계단, 문, 배관)에서 음파를 쏜 장면.
+--           로그 [SHOT] 줄(unixms)에 맞춰 측정 담당이 창을 캡처한다(전·후 같은 자리).
+-- TestHarness 가 ctx(ask·check·log·place·readyPlayers·R·args)를 넘겨 부른다.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
+local Config = require(ReplicatedStorage.Shared.Config)
+local Round = require(script.Parent.Round)
+
+local function waitClient(ctx, p)
+	local t = os.clock()
+	while os.clock() - t < 60 do
+		local st = ctx.ask(p, "stats")
+		local stage = workspace:FindFirstChild("Stage")
+		if st and st.ready and stage and st.buildId == stage:GetAttribute("BuildId") then
+			return st
+		end
+		task.wait(0.5)
+	end
+	return nil
+end
+
+local function freezeMonsters()
+	for _, mm in Round.monsters do
+		mm.startAt = os.clock() + 1e6
+	end
+end
+
+local function stageList(ctx): { number }
+	local only = tonumber(ctx.args.Stage) or 0
+	local out = {}
+	for i = 1, #Config.Stages do
+		if only == 0 or i == only then
+			table.insert(out, i)
+		end
+	end
+	return out
+end
+
+local function lineqa(ctx)
+	local ask, check, log = ctx.ask, ctx.check, ctx.log
+	local ps = ctx.readyPlayers(1)
+	local p = ps and ps[1]
+	check("player ready", p ~= nil)
+	if not p then
+		return
+	end
+	local total = { dupes = 0, tiny = 0, isolated = 0, unattached = 0, silUnattached = 0, silGap = 0, dropped = 0, segs = 0 }
+	for _, i in stageList(ctx) do
+		Round.startStage(i)
+		ctx.readyPlayers(1)
+		local st = waitClient(ctx, p)
+		freezeMonsters()
+		check(("stage %d client world ready"):format(i), st ~= nil)
+		if st then
+			ask(p, "lineQA")
+			local q = nil
+			local t = os.clock()
+			while os.clock() - t < 120 do
+				q = ask(p, "lineQAResult")
+				if q then
+					break
+				end
+				task.wait(0.5)
+			end
+			check(("stage %d line QA finished"):format(i), q ~= nil and q.error == nil, q and q.error)
+			-- 선 풀: 배회 지점 넷(서로 20스터드 넘게 떨어진 곳)에서 팀원 음파를 한꺼번에, 1.5초마다 4번
+			local nodes = (Round.info :: any).nodes or {}
+			local picks = {}
+			local start = Round.info.spawns and Round.info.spawns[1] and Round.info.spawns[1].Position or Vector3.zero
+			-- (시작에서 가까운 곳부터: 플레이어 넷이 한 구역에 있을 때)
+			local sorted = table.clone(nodes)
+			table.sort(sorted, function(a, b)
+				return (a - start).Magnitude < (b - start).Magnitude
+			end)
+			for _, n in sorted do
+				local far = true
+				for _, q2 in picks do
+					if (q2 - n).Magnitude < 16 then
+						far = false
+					end
+				end
+				if far then
+					table.insert(picks, n)
+					if #picks >= 4 then
+						break
+					end
+				end
+			end
+			ctx.place(p, picks[1] or start, (picks[2] or start) + Vector3.new(0, 0, 1))
+			task.wait(1)
+			local s0 = ask(p, "stats")
+			for _ = 1, 4 do
+				for _, n in picks do
+					ask(p, "pulseRemote", n + Vector3.new(0, 1.5, 0))
+				end
+				task.wait(1.5)
+			end
+			task.wait(3)
+			local s1 = ask(p, "stats")
+			local dropped = (s1 and s0) and (s1.lines.dropped - s0.lines.dropped) or -1
+			local shown = (s1 and s0) and (s1.lines.shown - s0.lines.shown) or -1
+			if q and q.error == nil then
+				q.dropped = dropped
+				q.shown = shown
+				q.stage = i
+				log(("[LINEQA] stage %d segs %d dupes %d (%.1f studs) tiny %d isolated %d unattached %d silPieces %d silUnattached %d joints %d silGap %d dropped %d shown %d build %dms qa %dms"):format(
+					i, q.segs, q.dupes, q.dupLen, q.tiny, q.isolated, q.unattached, q.silPieces, q.silUnattached, q.joints, q.silGap, dropped, shown, q.buildCpu or -1, q.ms))
+				ctx.R.info["lineqa" .. i] = q
+				for _, g in q.gapSamples or {} do
+					log("[GAP] " .. g)
+				end
+				for k in total do
+					total[k] += (q[k] or 0)
+				end
+			end
+		end
+	end
+	ctx.R.info.lineqaTotal = total
+	log(("[LINEQA] total segs %d dupes %d tiny %d isolated %d unattached %d silUnattached %d silGap %d dropped %d"):format(total.segs, total.dupes, total.tiny, total.isolated, total.unattached, total.silUnattached, total.silGap, total.dropped))
+end
+
+-- 장면 대상: 메시 키(또는 이름) 패턴 순서대로 첫 것
+local TARGETS = {
+	{ tag = "machine", keys = { "Kit.Machine", "Generator", "Tank", "Pump", "Boiler", "Furnace", "Projector" } },
+	{ tag = "pillar", keys = { "Kit.Pillar" } },
+	{ tag = "stairs", keys = { "Kit.Stairs" } },
+	{ tag = "door", door = true },
+	{ tag = "pipes", pipe = true },
+}
+
+local function findTarget(stage: Instance, t): BasePart?
+	if t.door then
+		for _, m in CollectionService:GetTagged(Config.Tags.Door) do
+			if m:IsDescendantOf(stage) and m:IsA("Model") then
+				local panel = m:FindFirstChild("Panel")
+				if panel and panel:IsA("BasePart") then
+					return panel
+				end
+			end
+		end
+		return nil
+	end
+	if t.pipe then
+		-- 바닥에서 천장까지 선 굵은 배관(Kit.pipe 몸통 원통, 반지름 0.6 이상)
+		for _, d in stage:GetDescendants() do
+			if d:IsA("Part") and d.Shape == Enum.PartType.Cylinder and d.Parent and d.Parent.Name == "Pipe" and math.min(d.Size.Y, d.Size.Z) >= 1.2 and d.Size.X > 8 then
+				return d
+			end
+		end
+		return nil
+	end
+	local all = stage:GetDescendants()
+	for _, k in t.keys do
+		for _, d in all do
+			if d:IsA("MeshPart") then
+				local key = d:GetAttribute("SonarMesh")
+				if type(key) == "string" and string.find(key, k, 1, true) then
+					return d
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function lineshot(ctx)
+	local ask, log = ctx.ask, ctx.log
+	local ps = ctx.readyPlayers(1)
+	local p = ps and ps[1]
+	if not p then
+		return
+	end
+	local count = 0
+	for _, i in stageList(ctx) do
+		Round.startStage(i)
+		ctx.readyPlayers(1)
+		waitClient(ctx, p)
+		freezeMonsters()
+		local stage = workspace:FindFirstChild("Stage")
+		if not stage then
+			continue
+		end
+		local nodes = (Round.info :: any).nodes or {}
+		for _, t in TARGETS do
+			local part = findTarget(stage, t)
+			if not part then
+				continue
+			end
+			local at = part.Position
+			local floorY = at.Y - part.Size.Y / 2
+			if t.pipe or t.tag == "pillar" then
+				floorY = at.Y - part.Size.Y / 2
+				at = Vector3.new(at.X, math.min(at.Y, floorY + 4), at.Z)
+			end
+			-- 7~11 스터드, 같은 층, 사이가 트인 배회 지점(가장 9에 가까운 것)
+			local best, bestD = nil, math.huge
+			local rp = RaycastParams.new()
+			rp.FilterType = Enum.RaycastFilterType.Include
+			rp.FilterDescendantsInstances = { stage }
+			rp.RespectCanCollide = true
+			for _, n in nodes do
+				local d = (Vector3.new(n.X, at.Y, n.Z) - at).Magnitude
+				if d >= 6 and d <= 13 and math.abs(n.Y - at.Y) < 7 then
+					local eye = n + Vector3.new(0, 1.6, 0)
+					local hit = workspace:Raycast(eye, at - eye, rp)
+					local clear = not hit or (hit.Position - at).Magnitude < part.Size.Magnitude / 2 + 1
+					if clear and math.abs(d - 9) < bestD then
+						best, bestD = n, math.abs(d - 9)
+					end
+				end
+			end
+			if not best then
+				continue
+			end
+			local eye = best + Vector3.new(0, 1.6, 0)
+			ctx.place(p, best + Vector3.new(0, 0.5, 0), at)
+			task.wait(0.4)
+			ask(p, "lookAt", { eye, at })
+			-- 음파 두 번(2초 간격), 두 번째 1.3초 뒤에 찍는다(파동이 끝까지 간 뒤, 사라지기 전)
+			for k = 1, 2 do
+				ask(p, "resetCooldown")
+				ask(p, "pulseAt", eye)
+				task.wait(if k == 1 then 2.0 else 1.3)
+			end
+			log(("[SHOT] ch%d %s %s eye=%.1f,%.1f,%.1f unixms=%d"):format(i, t.tag, tostring(part:GetAttribute("SonarMesh") or part.Name), eye.X, eye.Y, eye.Z, DateTime.now().UnixTimestampMillis))
+			count += 1
+			task.wait(1.5)
+		end
+	end
+	ask(p, "lookAt", nil)
+	ctx.check("line shots staged", count > 0, count)
+end
+
+return function(ctx)
+	if ctx.args.Test == "lineshot" then
+		lineshot(ctx)
+	else
+		lineqa(ctx)
+	end
+end
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="276">
+        <Properties>
           <string name="Name">TestStuck</string>
           <string name="Source"><![CDATA[--!nonstrict
 -- (자동 테스트 전용) stuckqa: 모든 장(env STAGE=n 이면 그 장만)의 모든 괴물(챕터 메인·서브, 도플갱어, 꽃괴물)을 실제로 움직이며
@@ -33925,13 +34178,13 @@ end
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="276">
+  <Item class="SoundService" referent="277">
     <Properties>
       <string name="Name">SoundService</string>
       <token name="AmbientReverb">11</token>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="277">
+  <Item class="StarterPlayer" referent="278">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <bool name="AutoJumpEnabled">false</bool>
@@ -33943,11 +34196,11 @@ end
       <float name="CharacterWalkSpeed">10</float>
       <bool name="EnableMouseLockOption">false</bool>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="278">
+    <Item class="StarterPlayerScripts" referent="279">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="ModuleScript" referent="279">
+      <Item class="ModuleScript" referent="280">
         <Properties>
           <string name="Name">Audio</string>
           <string name="Source"><![CDATA[--!strict
@@ -34585,7 +34838,7 @@ return Audio
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="280">
+      <Item class="ModuleScript" referent="281">
         <Properties>
           <string name="Name">CreatureAnim</string>
           <string name="Source"><![CDATA[--!strict
@@ -34778,11 +35031,11 @@ return CreatureAnim
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Folder" referent="281">
+      <Item class="Folder" referent="282">
         <Properties>
           <string name="Name">Creatures</string>
         </Properties>
-        <Item class="ModuleScript" referent="282">
+        <Item class="ModuleScript" referent="283">
           <Properties>
             <string name="Name">c10h</string>
             <string name="Source"><![CDATA[--!strict
@@ -34938,7 +35191,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="283">
+        <Item class="ModuleScript" referent="284">
           <Properties>
             <string name="Name">c10n</string>
             <string name="Source"><![CDATA[--!strict
@@ -35090,7 +35343,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="284">
+        <Item class="ModuleScript" referent="285">
           <Properties>
             <string name="Name">c1h</string>
             <string name="Source"><![CDATA[--!strict
@@ -35284,7 +35537,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="285">
+        <Item class="ModuleScript" referent="286">
           <Properties>
             <string name="Name">c1n</string>
             <string name="Source"><![CDATA[--!strict
@@ -35409,7 +35662,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="286">
+        <Item class="ModuleScript" referent="287">
           <Properties>
             <string name="Name">c2h</string>
             <string name="Source"><![CDATA[--!strict
@@ -35546,7 +35799,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="287">
+        <Item class="ModuleScript" referent="288">
           <Properties>
             <string name="Name">c2n</string>
             <string name="Source"><![CDATA[--!strict
@@ -35668,7 +35921,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="288">
+        <Item class="ModuleScript" referent="289">
           <Properties>
             <string name="Name">c3h</string>
             <string name="Source"><![CDATA[--!strict
@@ -35794,7 +36047,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="289">
+        <Item class="ModuleScript" referent="290">
           <Properties>
             <string name="Name">c3n</string>
             <string name="Source"><![CDATA[--!strict
@@ -35914,7 +36167,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="290">
+        <Item class="ModuleScript" referent="291">
           <Properties>
             <string name="Name">c4h</string>
             <string name="Source"><![CDATA[--!strict
@@ -36054,7 +36307,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="291">
+        <Item class="ModuleScript" referent="292">
           <Properties>
             <string name="Name">c4n</string>
             <string name="Source"><![CDATA[--!strict
@@ -36229,7 +36482,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="292">
+        <Item class="ModuleScript" referent="293">
           <Properties>
             <string name="Name">c5h</string>
             <string name="Source"><![CDATA[--!strict
@@ -36352,7 +36605,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="293">
+        <Item class="ModuleScript" referent="294">
           <Properties>
             <string name="Name">c5n</string>
             <string name="Source"><![CDATA[--!strict
@@ -36572,7 +36825,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="294">
+        <Item class="ModuleScript" referent="295">
           <Properties>
             <string name="Name">c6h</string>
             <string name="Source"><![CDATA[--!strict
@@ -36775,7 +37028,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="295">
+        <Item class="ModuleScript" referent="296">
           <Properties>
             <string name="Name">c6n</string>
             <string name="Source"><![CDATA[--!strict
@@ -36893,7 +37146,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="296">
+        <Item class="ModuleScript" referent="297">
           <Properties>
             <string name="Name">c7h</string>
             <string name="Source"><![CDATA[--!strict
@@ -37041,7 +37294,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="297">
+        <Item class="ModuleScript" referent="298">
           <Properties>
             <string name="Name">c7n</string>
             <string name="Source"><![CDATA[--!strict
@@ -37100,7 +37353,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="298">
+        <Item class="ModuleScript" referent="299">
           <Properties>
             <string name="Name">c8h</string>
             <string name="Source"><![CDATA[--!strict
@@ -37227,7 +37480,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="299">
+        <Item class="ModuleScript" referent="300">
           <Properties>
             <string name="Name">c8n</string>
             <string name="Source"><![CDATA[--!strict
@@ -37364,7 +37617,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="300">
+        <Item class="ModuleScript" referent="301">
           <Properties>
             <string name="Name">c9h</string>
             <string name="Source"><![CDATA[--!strict
@@ -37524,7 +37777,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="301">
+        <Item class="ModuleScript" referent="302">
           <Properties>
             <string name="Name">c9n</string>
             <string name="Source"><![CDATA[--!strict
@@ -37631,7 +37884,7 @@ return M
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="302">
+      <Item class="ModuleScript" referent="303">
         <Properties>
           <string name="Name">DoppelFx</string>
           <string name="Source"><![CDATA[--!strict
@@ -37839,7 +38092,7 @@ return DoppelFx
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="303">
+      <Item class="ModuleScript" referent="304">
         <Properties>
           <string name="Name">JumpScare</string>
           <string name="Source"><![CDATA[--!strict
@@ -38531,7 +38784,7 @@ return JumpScare
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="304">
+      <Item class="ModuleScript" referent="305">
         <Properties>
           <string name="Name">KeyHUD</string>
           <string name="Source"><![CDATA[--!strict
@@ -38703,7 +38956,7 @@ return KeyHUD
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="305">
+      <Item class="ModuleScript" referent="306">
         <Properties>
           <string name="Name">LobbyUI</string>
           <string name="Source"><![CDATA[--!strict
@@ -39015,7 +39268,7 @@ return LobbyUI
 ]]></string>
         </Properties>
       </Item>
-      <Item class="LocalScript" referent="306">
+      <Item class="LocalScript" referent="307">
         <Properties>
           <string name="Name">Main</string>
           <string name="Source"><![CDATA[--!strict
@@ -40238,6 +40491,21 @@ task.spawn(function()
 				end
 			end
 			return out
+		elseif cmd == "lineQA" then
+			-- (시험) 음파 선 품질 숫자(겹선·짧은 조각·떠 있는 선·못 붙는 선분·실루엣): SonarQA
+			-- (오래 걸릴 수 있어 따로 돌리고, 결과는 "lineQAResult" 로 가져간다: 시험 probe 는 10초면 끊긴다)
+			local QA = require(script.Parent:WaitForChild("SonarQA")) :: any
+			QA.result = nil
+			task.spawn(function()
+				local ok, r = pcall(QA.run)
+				QA.result = if ok then r else { error = tostring(r) }
+			end)
+			return true
+		elseif cmd == "pulseRemote" then
+			-- (시험) 팀원 음파처럼(내 음파가 아니라 풀이 가득 차면 새 선을 빼먹는다): 선 풀 부족(dropped) 측정
+			return Pulses.start(arg :: Vector3, nil, false)
+		elseif cmd == "lineQAResult" then
+			return (require(script.Parent:WaitForChild("SonarQA")) :: any).result
 		elseif cmd == "setMode" then
 			Movement.forced = arg
 			return true
@@ -40254,7 +40522,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="307">
+      <Item class="ModuleScript" referent="308">
         <Properties>
           <string name="Name">MapView</string>
           <string name="Source"><![CDATA[--!strict
@@ -40708,7 +40976,7 @@ return Map
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="308">
+      <Item class="ModuleScript" referent="309">
         <Properties>
           <string name="Name">Mates</string>
           <string name="Source"><![CDATA[--!strict
@@ -40801,7 +41069,7 @@ return Mates
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="309">
+      <Item class="ModuleScript" referent="310">
         <Properties>
           <string name="Name">MobileUI</string>
           <string name="Source"><![CDATA[--!strict
@@ -41059,7 +41327,7 @@ return MobileUI
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="310">
+      <Item class="ModuleScript" referent="311">
         <Properties>
           <string name="Name">MonsterAnim</string>
           <string name="Source"><![CDATA[--!strict
@@ -41946,7 +42214,7 @@ return Anim
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="311">
+      <Item class="ModuleScript" referent="312">
         <Properties>
           <string name="Name">Movement</string>
           <string name="Source"><![CDATA[--!strict
@@ -42048,7 +42316,7 @@ return Movement
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="312">
+      <Item class="ModuleScript" referent="313">
         <Properties>
           <string name="Name">NetStat</string>
           <string name="Source"><![CDATA[--!strict
@@ -42076,7 +42344,7 @@ return NetStat
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="313">
+      <Item class="ModuleScript" referent="314">
         <Properties>
           <string name="Name">Perf</string>
           <string name="Source"><![CDATA[--!strict
@@ -42196,7 +42464,7 @@ return Perf
 ]]></string>
         </Properties>
       </Item>
-      <Item class="LocalScript" referent="314">
+      <Item class="LocalScript" referent="315">
         <Properties>
           <string name="Name">RbxCharacterSounds</string>
           <string name="Source"><![CDATA[-- 기본 캐릭터 소리(RbxCharacterSounds)를 대체한다: 같은 이름의 빈 스크립트를 두면 Roblox 기본 발소리가 꺼진다.
@@ -42204,7 +42472,7 @@ return Perf
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="315">
+      <Item class="ModuleScript" referent="316">
         <Properties>
           <string name="Name">Reveal</string>
           <string name="Source"><![CDATA[--!strict
@@ -42469,7 +42737,7 @@ return Reveal
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="316">
+      <Item class="ModuleScript" referent="317">
         <Properties>
           <string name="Name">RigAnim</string>
           <string name="Source"><![CDATA[--!strict
@@ -43095,7 +43363,7 @@ return RigAnim
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="317">
+      <Item class="ModuleScript" referent="318">
         <Properties>
           <string name="Name">SearchLook</string>
           <string name="Source"><![CDATA[--!strict
@@ -43190,7 +43458,7 @@ return SearchLook
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="318">
+      <Item class="ModuleScript" referent="319">
         <Properties>
           <string name="Name">SonarLines</string>
           <string name="Source"><![CDATA[--!strict
@@ -43417,7 +43685,7 @@ local function sizeKey(len: number, mid: Vector3, cam: Vector3): (number, number
 	return li * 32 + wi, w, li * LEN_STEP
 end
 
-local function place(rec: Rec, a: Vector3, b: Vector3, sk: number, w: number, l: number)
+local function place(rec: Rec, a: Vector3, b: Vector3, sk: number, w: number, l: number, cam: Vector3?)
 	framePlace += 1
 	rec.a, rec.b = a, b
 	if rec.sk ~= sk then
@@ -43428,7 +43696,18 @@ local function place(rec: Rec, a: Vector3, b: Vector3, sk: number, w: number, l:
 	local mid = (a + b) / 2
 	rec.m = mid
 	local d = b - a
+	-- 선 파트는 단면이 정사각형이라 모서리 쪽에서 보면 √2(1.4)배 굵어 보였다: 한 면이 카메라를 보게 돌린다(굵기가 어느 방향 선이든 같다)
 	local up = if math.abs(d.Y) > 0.98 * d.Magnitude then Vector3.xAxis else Vector3.yAxis
+	if cam then
+		local v = cam - mid
+		local L2 = d:Dot(d)
+		if L2 > 1e-8 then
+			local perp = v - d * (v:Dot(d) / L2)
+			if perp.Magnitude > 1e-3 then
+				up = perp.Unit
+			end
+		end
+	end
 	table.insert(moveParts, rec.part)
 	table.insert(moveCFs, CFrame.lookAt(mid, b, up))
 end
@@ -43483,7 +43762,8 @@ function Lines.show(a: Vector3, b: Vector3, now: number, peak: number, key: numb
 			rec.tint = tint
 			-- (그 자리 그대로면 옮기지 않는다: 서서 여러 번 쏠 때)
 			if replace and (rec.a ~= a or rec.b ~= b) then
-				place(rec, a, b, sizeKey(len, (a + b) / 2, cam))
+				local sk, w, l = sizeKey(len, (a + b) / 2, cam)
+				place(rec, a, b, sk, w, l, cam)
 			end
 			return
 		end
@@ -43493,7 +43773,7 @@ function Lines.show(a: Vector3, b: Vector3, now: number, peak: number, key: numb
 	if not rec then
 		return
 	end
-	place(rec, a, b, sk, w, l)
+	place(rec, a, b, sk, w, l, cam)
 	rec.on = true
 	rec.t0 = now
 	rec.peak = peak
@@ -43839,7 +44119,7 @@ return Lines
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="319">
+      <Item class="ModuleScript" referent="320">
         <Properties>
           <string name="Name">SonarPulses</string>
           <string name="Source"><![CDATA[--!strict
@@ -44047,6 +44327,7 @@ local function addSegments(p: Pulse, keyBase: number, tint: Color3?)
 					-- World.attachCells 와 같은 판정(표를 만들지 않고 바로 넣는다)
 					local mx, my, mz = m.X, m.Y, m.Z
 					local x, y, z = (mx - ox) // cs, (my - oy) // cs, (mz - oz) // cs
+					local attached = false
 					if x >= 0 and y >= 0 and z >= 0 and x < nx and y < ny and z < nz then
 						for zz = math.max(0, z - 1), math.min(nz - 1, z + 1) do
 							local cz = oz + (zz + 0.5) * cs - mz
@@ -44061,6 +44342,7 @@ local function addSegments(p: Pulse, keyBase: number, tint: Color3?)
 											local cx = ox + (xx + 0.5) * cs - mx
 											if cyz + cx * cx <= lim and buffer.readu8(occ, xx + base) == 0 then
 												local idx = xx + base + 1
+												attached = true
 												local l = dynCell[idx]
 												if l then
 													table.insert(l, n)
@@ -44070,6 +44352,18 @@ local function addSegments(p: Pulse, keyBase: number, tint: Color3?)
 											end
 										end
 									end
+								end
+							end
+						end
+						-- 가까운 빈 칸이 없다(벽·바닥·다른 소품에 붙은 원통 옆면 등): 보이는 쪽(카메라 쪽) 2칸 안 빈 칸에 붙인다
+						-- (예전에는 이런 실루엣 조각이 영영 안 켜져 탱크·배관 윤곽이 군데군데 끊겼다)
+						if not attached then
+							for _, idx in World.attachFar(m, p.cam - m) do
+								local l = dynCell[idx]
+								if l then
+									table.insert(l, n)
+								else
+									dynCell[idx] = { n }
 								end
 							end
 						end
@@ -44095,14 +44389,8 @@ local function enterBlock(p: Pulse, b: number): number
 				local cf, size = World.viewCF[i], World.viewSize[i]
 				if (cf.Position - p.origin).Magnitude <= S.Radius + size.Magnitude / 2 then
 					list.n = 0
-					local taper = World.viewTaper[i]
-					if World.viewBall[i] then
-						Geo.ballSilhouette(cf, size, p.cam, list)
-					elseif taper then
-						Geo.coneSilhouette(cf, size, taper, p.cam, list)
-					else
-						Geo.cylinderSilhouette(cf, size, p.cam, list)
-					end
+					-- (이어진 관은 이음에서 실루엣 끝을 맞춘다: World.silhouette)
+					World.silhouette(i, p.cam, list)
 					if list.n > 0 then
 						local vid = viewIds[i]
 						if not vid then
@@ -44581,7 +44869,304 @@ return Pulses
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="320">
+      <Item class="ModuleScript" referent="321">
+        <Properties>
+          <string name="Name">SonarQA</string>
+          <string name="Source"><![CDATA[--!strict
+-- (시험 전용) 음파 선 품질 검사: 지금 스테이지의 선 데이터(SonarWorld)를 훑어 깔끔하지 않은 선을 센다.
+--   dupes      : 겹선 — 거의 같은 자리(0.12스터드 안)에 나란히 겹친 선분 조각(앞의 것과 0.05스터드 넘게 겹치는 조각 수)
+--   dupLen     : 겹친 길이 합(스터드)
+--   tiny       : 너무 짧은 조각(0.2스터드 미만)
+--   isolated   : 떠 있는 잡선 — 0.6스터드 미만인데 양 끝 어디에도 다른 선이 닿지 않는 조각
+--   unattached : 음파를 받을 빈 칸이 없어 영영 안 켜지는 정적 선분(World.unattached)
+--   silPieces / silUnattached : 원통·구 실루엣 조각 수 / 그중 음파를 받을 칸이 없어 안 켜지는 조각(보는 자리 몇 곳에서)
+--   silGap     : 이어진 관(같은 소품의 원통 둘이 끝을 맞댄 곳)에서 두 실루엣 선 끝이 어긋난(0.05스터드 넘게) 이음 수
+-- Main 의 시험 probe "lineQA" 가 부른다. 게임 중에는 쓰지 않는다.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage.Shared.Config)
+local Geo = require(ReplicatedStorage.Shared.SonarGeometry)
+local World = require(script.Parent:WaitForChild("SonarWorld"))
+
+local S = Config.Sonar
+local QA = {}
+
+local B = 2.5 -- 공간 해시 칸(조각 최대 길이)
+local function hkey(x: number, y: number, z: number): number
+	return (x + 2048) + (y + 256) * 4096 + (z + 2048) * 4096 * 512
+end
+
+-- 실루엣 조각이 음파를 받을 수 있는가(게임과 같은 판정: World.attachView 가 있으면 그것, 없으면 가까운 빈 칸만)
+local function attachSil(m: Vector3, cam: Vector3): boolean
+	local f = (World :: any).attachView
+	if f then
+		return #f(m, cam - m) > 0
+	end
+	return #World.attachCells(m) > 0
+end
+
+-- 점 p 에서 선분 a-b 까지 거리
+local function pointSeg(p: Vector3, a: Vector3, b: Vector3): number
+	local d = b - a
+	local L2 = d:Dot(d)
+	if L2 < 1e-9 then
+		return (p - a).Magnitude
+	end
+	local t = math.clamp((p - a):Dot(d) / L2, 0, 1)
+	return (p - (a + d * t)).Magnitude
+end
+
+function QA.run(): { [string]: any }
+	local t0 = os.clock()
+	local SA, SB = World.SA, World.SB
+	local n = World.segCount
+	local hash: { [number]: { number } } = {}
+	for i = 1, n do
+		local m = (SA[i] + SB[i]) / 2
+		local k = hkey(m.X // B, m.Y // B, m.Z // B)
+		local l = hash[k]
+		if l then
+			table.insert(l, i)
+		else
+			hash[k] = { i }
+		end
+	end
+	local function eachNear(p: Vector3, fn: (j: number) -> ())
+		local x, y, z = p.X // B, p.Y // B, p.Z // B
+		for dz = -1, 1 do
+			for dy = -1, 1 do
+				for dx = -1, 1 do
+					local l = hash[hkey(x + dx, y + dy, z + dz)]
+					if l then
+						for _, j in l do
+							fn(j)
+						end
+					end
+				end
+			end
+		end
+	end
+	local dupes, dupLen, tiny, isolated = 0, 0, 0, 0
+	local srcDup: { [string]: number } = {}
+	local SPart = (World :: any).SPart :: { BasePart }?
+	local lastYield = os.clock()
+	for i = 1, n do
+		local a, b = SA[i], SB[i]
+		local d = b - a
+		local L = d.Magnitude
+		if L < 0.2 then
+			tiny += 1
+		end
+		if L > 1e-4 then
+			local u = d / L
+			local m = (a + b) / 2
+			local best = 0
+			local touchA, touchB = false, false
+			eachNear(m, function(j: number)
+				if j == i then
+					return
+				end
+				local a2, b2 = SA[j], SB[j]
+				if L < 0.6 and (not touchA or not touchB) then
+					if not touchA and pointSeg(a, a2, b2) < 0.1 then
+						touchA = true
+					end
+					if not touchB and pointSeg(b, a2, b2) < 0.1 then
+						touchB = true
+					end
+				end
+				if j < i then
+					local d2 = b2 - a2
+					local L2 = d2.Magnitude
+					if L2 > 1e-4 and math.abs(u:Dot(d2 / L2)) > 0.996 then
+						-- 수직 거리(두 끝 모두 0.12 안)
+						local pa, pb = a2 - a, b2 - a
+						local ta, tb = pa:Dot(u), pb:Dot(u)
+						if (pa - u * ta).Magnitude < 0.12 and (pb - u * tb).Magnitude < 0.12 then
+							local lo, hi = math.max(0, math.min(ta, tb)), math.min(L, math.max(ta, tb))
+							if hi - lo > best then
+								best = hi - lo
+							end
+						end
+					end
+				end
+			end)
+			if best > 0.05 then
+				dupes += 1
+				dupLen += best
+				if SPart then
+					local p = SPart[i]
+					local key = if p then (if Geo.shapeOf(p) == "Mesh" then "mesh" else p.Name) else "?"
+					srcDup[key] = (srcDup[key] or 0) + 1
+				end
+			end
+			if L < 0.6 and not touchA and not touchB then
+				isolated += 1
+			end
+		end
+		if os.clock() - lastYield > 0.05 then
+			task.wait()
+			lastYield = os.clock()
+		end
+	end
+	-- 실루엣: 소품마다 보는 자리 몇 곳(가운데에서 수평 6~12스터드, 빈 칸)
+	local silPieces, silUn, silGap, silViews = 0, 0, 0, 0
+	local list = Geo.newList()
+	local silFn = (World :: any).silhouette :: ((i: number, cam: Vector3, out: any) -> ())?
+	local segLen = S.SegmentLength
+	local nv = #World.viewParts
+	local function silhouette(i: number, cam: Vector3)
+		list.n = 0
+		if silFn then
+			silFn(i, cam, list)
+			return
+		end
+		local cf, size = World.viewCF[i], World.viewSize[i]
+		local taper = World.viewTaper[i]
+		if World.viewBall[i] then
+			Geo.ballSilhouette(cf, size, cam, list)
+		elseif taper then
+			Geo.coneSilhouette(cf, size, taper, cam, list)
+		else
+			Geo.cylinderSilhouette(cf, size, cam, list)
+		end
+	end
+	local cams: { [number]: { Vector3 } } = {}
+	for i = 1, nv do
+		local c = World.viewCF[i].Position
+		local out = {}
+		for _, off in { Vector3.new(9, 0, 0), Vector3.new(-9, 0, 0), Vector3.new(0, 0, 9), Vector3.new(0, 0, -9), Vector3.new(6, 0, 6), Vector3.new(-6, 0, -6) } do
+			local p = c + off
+			local x, y, z = World.cellOf(p)
+			if x and World.free(World.index(x :: number, y :: number, z :: number)) then
+				table.insert(out, p)
+				if #out >= 3 then
+					break
+				end
+			end
+		end
+		cams[i] = out
+		for _, cam in out do
+			silhouette(i, cam)
+			silViews += 1
+			for k = 1, list.n do
+				local a, b = list.A[k], list.B[k]
+				local L = (b - a).Magnitude
+				if L > 0.02 then
+					local pieces = math.max(1, math.ceil(L / segLen))
+					for s = 0, pieces - 1 do
+						local m = a + (b - a) * ((s + 0.5) / pieces)
+						silPieces += 1
+						if not attachSil(m, cam) then
+							silUn += 1
+						end
+					end
+				end
+			end
+		end
+		if os.clock() - lastYield > 0.05 then
+			task.wait()
+			lastYield = os.clock()
+		end
+	end
+	-- 이어진 관의 이음: 같은 파트의 원통 항목 둘이 끝을 맞대고(0.02 안) 반지름이 같으면, 한 시점에서 두 실루엣 끝이 맞는가
+	local byPart: { [BasePart]: { number } } = {}
+	for i = 1, nv do
+		if not World.viewBall[i] then
+			local p = World.viewParts[i]
+			local l = byPart[p]
+			if l then
+				table.insert(l, i)
+			else
+				byPart[p] = { i }
+			end
+		end
+	end
+	local joints = 0
+	local gapSamples = {}
+	for _, l in byPart do
+		for x = 1, #l do
+			for y = x + 1, #l do
+				local i, j = l[x], l[y]
+				local ci, cj = World.viewCF[i], World.viewCF[j]
+				local si, sj = World.viewSize[i], World.viewSize[j]
+				local ia, ib = ci * Vector3.new(-si.X / 2, 0, 0), ci * Vector3.new(si.X / 2, 0, 0)
+				local ja, jb = cj * Vector3.new(-sj.X / 2, 0, 0), cj * Vector3.new(sj.X / 2, 0, 0)
+				local J: Vector3? = nil
+				for _, pr in { { ia, ja }, { ia, jb }, { ib, ja }, { ib, jb } } do
+					if (pr[1] - pr[2]).Magnitude < 0.02 then
+						J = pr[1]
+					end
+				end
+				if J and math.abs(si.Y - sj.Y) < 0.02 * si.Y + 0.002 and (ci.XVector:Dot(cj.XVector)) < 0.9995 then
+					joints += 1
+					local cam = (cams[i] and cams[i][1]) or (J :: Vector3) + Vector3.new(9, 2, 0)
+					-- 두 실루엣의 J 쪽 끝점들
+					local pts: { { Vector3 } } = {}
+					for _, k in { i, j } do
+						silhouette(k, cam)
+						local e = {}
+						-- (실루엣 선마다 이음 쪽 끝 하나)
+						for q = 1, list.n do
+							local pa, pb = list.A[q], list.B[q]
+							local pnt = if (pa - (J :: Vector3)).Magnitude <= (pb - (J :: Vector3)).Magnitude then pa else pb
+							if (pnt - (J :: Vector3)).Magnitude < si.Y * 0.75 + 0.05 then
+								table.insert(e, pnt)
+							end
+						end
+						table.insert(pts, e)
+					end
+					-- 한쪽 끝마다 다른 쪽에 0.05 안 짝이 있어야 이어진 것
+					local bad = false
+					for _, p1 in pts[1] do
+						local ok = false
+						for _, p2 in pts[2] do
+							if (p1 - p2).Magnitude < 0.05 then
+								ok = true
+							end
+						end
+						if not ok then
+							bad = true
+						end
+					end
+					if bad then
+						silGap += 1
+						if #gapSamples < 4 and (World :: any).viewPrev then -- (예전 SonarWorld 에는 이음 표가 없다)
+							local W = World :: any
+							table.insert(gapSamples, string.format("i%d(p%s n%s) j%d(p%s n%s) ri %.3f rj %.3f taper %s/%s pts %d/%d d=%.3f key %s", i, tostring(W.viewPrev[i]), tostring(W.viewNext[i]), j, tostring(W.viewPrev[j]), tostring(W.viewNext[j]), si.Y / 2, sj.Y / 2, tostring(W.viewTaper[i]), tostring(W.viewTaper[j]), #pts[1], #pts[2], ((pts[1][1] or Vector3.zero) - (pts[2][1] or Vector3.zero)).Magnitude, tostring(World.viewParts[i]:GetAttribute("SonarMesh"))))
+						end
+					end
+				end
+			end
+		end
+	end
+	return {
+		segs = n,
+		dupes = dupes,
+		dupLen = math.floor(dupLen * 10 + 0.5) / 10,
+		tiny = tiny,
+		isolated = isolated,
+		unattached = World.unattached,
+		viewParts = nv,
+		silViews = silViews,
+		silPieces = silPieces,
+		silUnattached = silUn,
+		joints = joints,
+		silGap = silGap,
+		gapSamples = gapSamples,
+		srcDup = srcDup,
+		ms = math.floor((os.clock() - t0) * 1000),
+		buildCpu = math.floor(World.buildCpu * 1000), -- (ms) 선 데이터 만들기 CPU(겹선 합치기 포함)
+		merged = (World :: any).merged,
+		isolatedDropped = (World :: any).isolatedDropped,
+	}
+end
+
+return QA
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="322">
         <Properties>
           <string name="Name">SonarWorld</string>
           <string name="Source"><![CDATA[--!strict
@@ -44624,6 +45209,14 @@ World.viewBlocks = {} :: { [number]: { number } }
 -- (소품 메시는 파트 하나에 실루엣 항목이 여럿: 항목마다 고유 키(선 번호가 겹치지 않게)·원뿔대 비율)
 World.viewKey = {} :: { [number]: any }
 World.viewTaper = {} :: { [number]: number }
+-- (이어진 관: 같은 소품의 원통 항목이 끝을 맞대면 a 끝·b 끝의 이웃(+j = j 의 a 끝, -j = b 끝) — 실루엣 선 끝을 이음에서 맞춘다, World.silhouette)
+World.viewPrev = {} :: { [number]: number }
+World.viewNext = {} :: { [number]: number }
+-- (시험·진단) 정적 선분마다 어느 파트의 선인가, 합친 토막 수, 뺀 잡선 수
+World.SPart = {} :: { BasePart }
+World.merged = 0
+World.isolatedDropped = 0
+World.runCount = 0
 World.BLOCK = 4
 World.bnx, World.bny, World.bnz = 0, 0, 0
 -- 격자
@@ -44822,6 +45415,85 @@ function World.attachFar(mid: Vector3, out: Vector3?): { number }
 	return res
 end
 
+-- 실루엣·움직이는 부품 선 조각이 음파를 받을 칸: 가까운 빈 칸, 없으면 보이는 쪽(out = 조각에서 카메라 쪽) 2칸 안
+-- (예전에는 가까운 칸만 봐서 벽·바닥·다른 소품에 붙은 원통 실루엣 조각이 영영 안 켜져 탱크 윤곽이 군데군데 끊겼다)
+function World.attachView(m: Vector3, out: Vector3?): { number }
+	local c = World.attachCells(m)
+	if #c == 0 then
+		c = World.attachFar(m, out)
+	end
+	return c
+end
+
+-- ── 원통·원뿔대·구 실루엣(보는 위치 cam) ──
+local function silOf(i: number, cam: Vector3, out: Geo.EdgeList)
+	local cf, size = World.viewCF[i], World.viewSize[i]
+	local taper = World.viewTaper[i]
+	if World.viewBall[i] then
+		Geo.ballSilhouette(cf, size, cam, out)
+	elseif taper then
+		Geo.coneSilhouette(cf, size, taper, cam, out)
+	else
+		Geo.cylinderSilhouette(cf, size, cam, out)
+	end
+end
+local jointList = Geo.newList()
+-- 항목 i 의 실루엣을 out 에 더한다. 이어진 관이면 이음마다 이웃 원통 실루엣 끝과 같은 점(두 끝의 가운데를 관 표면으로)으로 맞춘다
+-- (예전에는 꺾인 관의 마디마다 두 원통 실루엣 끝이 어긋나 선이 끊기거나 엇갈려 여러 줄 겹친 띠처럼 보였다)
+function World.silhouette(i: number, cam: Vector3, out: Geo.EdgeList)
+	local n0 = out.n
+	silOf(i, cam, out)
+	local prev, nxt = World.viewPrev[i], World.viewNext[i]
+	-- (실루엣 2줄, 가는 원통이면 끝막음 짧은 선 2줄이 더: n0+3 = a 끝, n0+4 = b 끝)
+	local got = out.n - n0
+	if (got ~= 2 and got ~= 4) or not (prev or nxt) then
+		return
+	end
+	local cf, size = World.viewCF[i], World.viewSize[i]
+	local r1 = math.min(size.Y, size.Z) / 2
+	local hx = size.X / 2
+	for side = 1, 2 do
+		-- side 1 = 내 a 끝(-hx, out.A), 2 = 내 b 끝(+hx, out.B). 이웃 번호: +j 면 j 의 a 끝, -j 면 b 끝이 이음
+		local link = if side == 1 then prev else nxt
+		if link then
+			local nb = math.abs(link)
+			local theirB = link < 0
+			jointList.n = 0
+			silOf(nb, cam, jointList)
+			if jointList.n >= 2 then
+				local ncf, nsize = World.viewCF[nb], World.viewSize[nb]
+				local mine = if side == 1 then cf * Vector3.new(-hx, 0, 0) else cf * Vector3.new(hx, 0, 0)
+				local theirs = if theirB then ncf * Vector3.new(nsize.X / 2, 0, 0) else ncf * Vector3.new(-nsize.X / 2, 0, 0)
+				local J = (mine + theirs) / 2
+				-- 이음 쪽 끝막음 선은 관 속이라 그리지 않는다(길이 0 → 조각을 만들지 않는다)
+				if got == 4 then
+					out.A[n0 + 2 + side] = J
+					out.B[n0 + 2 + side] = J
+				end
+				local r = if side == 1 then r1 else r1 * (World.viewTaper[i] or 1)
+				local Q1 = if theirB then jointList.B[1] else jointList.A[1]
+				local Q2 = if theirB then jointList.B[2] else jointList.A[2]
+				for k = n0 + 1, n0 + 2 do
+					local P = if side == 1 then out.A[k] else out.B[k]
+					local Q = if (Q1 - P).Magnitude <= (Q2 - P).Magnitude then Q1 else Q2
+					if (Q - P).Magnitude < r * 1.6 then
+						local M = (P + Q) / 2
+						local v = M - J
+						if v.Magnitude > 1e-4 then
+							M = J + v.Unit * r
+						end
+						if side == 1 then
+							out.A[k] = M
+						else
+							out.B[k] = M
+						end
+					end
+				end
+			end
+		end
+	end
+end
+
 -- ── 문(닫히면 막고 열리면 통과) ──
 local function refreshDoor(d)
 	local open = d.model:GetAttribute("Open") == true
@@ -44935,6 +45607,7 @@ function World.build(stage: Folder)
 	World.cellSegs = {}
 	World.viewParts, World.viewCF, World.viewSize, World.viewBall, World.viewBlocks = {}, {}, {}, {}, {}
 	World.viewKey, World.viewTaper = {}, {}
+	World.viewPrev, World.viewNext = {}, {}
 
 	-- 정적 파트
 	local statics: { BasePart } = {}
@@ -45076,6 +45749,12 @@ function World.build(stage: Folder)
 	local SOut: { [number]: Vector3? } = {} -- 선분이 바깥(보이는 쪽)으로 향하는 방향(두 면 법선의 합)
 	local segLen = S.SegmentLength
 	local n = 0
+	-- 모서리 토막(아직 SegmentLength 로 나누기 전): 모은 뒤 겹선을 합치고 떠 있는 잡선을 빼고 나서 나눈다
+	local RA: { Vector3 }, RB: { Vector3 }, RL: { number } = {}, {}, {}
+	local ROut: { Vector3 | false } = {}
+	local RPart: { BasePart } = {}
+	local nr = 0
+	local MIN_RUN, MIN_CUT = 0.06, 0.25
 	for _, p in statics do
 		-- (SonarHidden: 메시로 바꿔 입힌 소품의 숨긴 기본 도형 — 충돌·음파 막기·묻힌 선 판정은 그대로, 선만 없음)
 		local hidden = p:GetAttribute("SonarHidden") == true
@@ -45139,17 +45818,15 @@ function World.build(stage: Folder)
 					for _, run in runs do
 						local t0, t1 = run[1], run[2]
 						local rl = (t1 - t0) * len
-						if rl > 0.05 then
-							local k = math.max(1, math.ceil(rl / segLen))
-							for s = 0, k - 1 do
-								local pa = a + d * (t0 + (t1 - t0) * s / k)
-								local pb = a + d * (t0 + (t1 - t0) * (s + 1) / k)
-								n += 1
-								SA[n] = pa
-								SB[n] = pb
-								SM[n] = (pa + pb) / 2
-								SOut[n] = if n1 and n2 then (n1 :: Vector3) + (n2 :: Vector3) else nil
-							end
+						-- (묻힌 부분에 잘리고 남은 짧은 토막은 버린다: 다른 도형 모서리에 걸쳐 남은 조각이 점처럼 흩어져 보였다)
+						local cut = t0 > 1e-4 or t1 < 1 - 1e-4
+						if rl > (if cut then MIN_CUT else MIN_RUN) then
+							nr += 1
+							RA[nr] = a + d * t0
+							RB[nr] = a + d * t1
+							RL[nr] = rl
+							ROut[nr] = if n1 and n2 then (n1 :: Vector3) + (n2 :: Vector3) else false
+							RPart[nr] = p
 						end
 					end
 					if #runs == 0 then
@@ -45189,15 +45866,262 @@ function World.build(stage: Folder)
 		if not hidden then
 			local shape = Geo.shapeOf(p)
 			if shape == "Mesh" then
+				local first = #World.viewParts + 1
 				Geo.meshViews(p, function(cf: CFrame, sz: Vector3, ball: boolean, taper: number?)
 					addView(cf, sz, ball, taper, {}) -- (항목마다 새 키)
 				end)
+				-- 이어진 관: 같은 소품의 원통·원뿔대 항목 둘이 끝을 맞대고(0.03 안) 그 끝 반지름이 같으면 잇는다
+				-- (m.tube 는 마디마다 원통 하나씩, 회전체는 구간마다 원뿔대 하나씩 넣는다). 한 끝에 이웃이 하나일 때만.
+				local last = #World.viewParts
+				local function endOf(i: number, b: boolean): (Vector3, number)
+					local c, sz = World.viewCF[i], World.viewSize[i]
+					local r = math.min(sz.Y, sz.Z) / 2
+					if b then
+						return c * Vector3.new(sz.X / 2, 0, 0), r * (World.viewTaper[i] or 1)
+					end
+					return c * Vector3.new(-sz.X / 2, 0, 0), r
+				end
+				do
+					local cnt: { [number]: number } = {}
+					local link: { [number]: number } = {}
+					-- 끝점을 0.02 격자로 모아 같은 칸끼리만 비교한다(항목이 많은 소품도 빠르게)
+					local grid: { [string]: { number } } = {}
+					for i = first, last do
+						if not World.viewBall[i] then
+							for e = 0, 1 do
+								local pnt = endOf(i, e == 1)
+								local key = math.floor(pnt.X * 50 + 0.5) .. "," .. math.floor(pnt.Y * 50 + 0.5) .. "," .. math.floor(pnt.Z * 50 + 0.5)
+								local l = grid[key]
+								if l then
+									table.insert(l, i * 2 + e)
+								else
+									grid[key] = { i * 2 + e }
+								end
+							end
+						end
+					end
+					for _, l in grid do
+						for x = 1, #l do
+							for y = x + 1, #l do
+								local ki, kj = l[x], l[y]
+								local i, ei, j, ej = ki // 2, ki % 2, kj // 2, kj % 2
+								if i ~= j then
+									local _, ri = endOf(i, ei == 1)
+									local _, rj = endOf(j, ej == 1)
+									if math.abs(ri - rj) < 0.02 * ri + 0.002 then
+										-- 이웃 = 부호 있는 번호(+j = j 의 a 끝, -j = b 끝)
+										cnt[ki] = (cnt[ki] or 0) + 1
+										cnt[kj] = (cnt[kj] or 0) + 1
+										link[ki] = if ej == 1 then -j else j
+										link[kj] = if ei == 1 then -i else i
+									end
+								end
+							end
+						end
+					end
+					for k, nb in link do
+						if cnt[k] == 1 and cnt[math.abs(nb) * 2 + (if nb < 0 then 1 else 0)] == 1 then
+							if k % 2 == 0 then
+								World.viewPrev[k // 2] = nb
+							else
+								World.viewNext[k // 2] = nb
+							end
+						end
+					end
+				end
 			elseif Geo.hasViewEdges(p) then
 				addView(p.CFrame, p.Size, shape == "Ball", nil, nil)
 			end
 		end
 		yieldSometimes()
 	end
+
+	-- ── 겹선 합치기 ──
+	-- 같은 자리(또는 MERGE_TOL 안 나란히)에 겹친 모서리는 한 줄만 남긴다: 맞붙은 상자 둘의 같은 모서리, 얇은 판의 위·아래 윤곽(0.06 간격),
+	-- 메시 선과 남은 기본 도형 선 등. 예전에는 두 줄이 조금 어긋나 겹쳐 두껍고 들쭉날쭉한 띠처럼 보였다.
+	-- 긴 토막부터 받아들이고, 뒤 토막은 이미 받아들인 토막과 겹치는 구간을 빼고 남은 부분만 받는다.
+	local MERGE_TOL, MERGE_COS, KEEP_MIN = 0.12, 0.995, 0.15
+	local MB = 4 -- 버킷(스터드)
+	local order = table.create(nr)
+	for i = 1, nr do
+		order[i] = i
+	end
+	-- (길이가 거의 같으면 위쪽 선을 먼저: 얇은 판의 위·아래 윤곽 중 아래 선은 판·받침 몸에 가려 가늘게만 보인다)
+	local RY: { number } = table.create(nr)
+	local RQ: { number } = table.create(nr) -- 길이 0.02스터드 단계(정렬 기준이 일관되게)
+	for i = 1, nr do
+		RY[i] = RA[i].Y + RB[i].Y
+		RQ[i] = math.floor(RL[i] * 50)
+	end
+	table.sort(order, function(x, y)
+		if RQ[x] ~= RQ[y] then
+			return RQ[x] > RQ[y]
+		end
+		if RY[x] ~= RY[y] then
+			return RY[x] > RY[y]
+		end
+		return x < y
+	end)
+	local PA: { Vector3 }, PB: { Vector3 }, PU: { Vector3 }, PL: { number } = {}, {}, {}, {}
+	local POut: { Vector3 | false } = {}
+	local PPart: { BasePart } = {}
+	local np = 0
+	local pbk: { [number]: { number } } = {}
+	local stamp: { number } = {}
+	local stampN = 0
+	-- 상자(가운데 c, 반폭 h)에 걸치는 버킷마다 fn
+	local function eachBucket(a: Vector3, b: Vector3, pad: number, fn: (k: number) -> ())
+		local x0, x1 = math.min(a.X, b.X) - pad, math.max(a.X, b.X) + pad
+		local y0, y1 = math.min(a.Y, b.Y) - pad, math.max(a.Y, b.Y) + pad
+		local z0, z1 = math.min(a.Z, b.Z) - pad, math.max(a.Z, b.Z) + pad
+		for z = z0 // MB, z1 // MB do
+			for y = y0 // MB, y1 // MB do
+				for x = x0 // MB, x1 // MB do
+					fn(vkey(x, y, z))
+				end
+			end
+		end
+	end
+	local function addPiece(a: Vector3, b: Vector3, u: Vector3, L: number, out: Vector3 | false, part: BasePart)
+		np += 1
+		PA[np], PB[np], PU[np], PL[np], POut[np], PPart[np] = a, b, u, L, out, part
+		stamp[np] = 0
+		local id = np
+		eachBucket(a, b, 0, function(k: number)
+			local l = pbk[k]
+			if l then
+				table.insert(l, id)
+			else
+				pbk[k] = { id }
+			end
+		end)
+	end
+	local merged = 0
+	for oi = 1, nr do
+		local r = order[oi]
+		local a, b, L = RA[r], RB[r], RL[r]
+		local u = (b - a) / L
+		stampN += 1
+		local cover: { { number } } = {}
+		eachBucket(a, b, MERGE_TOL, function(k: number)
+			local l = pbk[k]
+			if not l then
+				return
+			end
+			for _, q in l do
+				if stamp[q] ~= stampN then
+					stamp[q] = stampN
+					local uq = PU[q]
+					if math.abs(u:Dot(uq)) > MERGE_COS then
+						local qa, qb = PA[q], PB[q]
+						-- 두 토막이 같은 직선 위(MERGE_TOL 안)인가: 이 토막 직선까지 q 의 두 끝 거리
+						local va, vb = qa - a, qb - a
+						local ta, tb = va:Dot(u), vb:Dot(u)
+						if (va - u * ta).Magnitude < MERGE_TOL and (vb - u * tb).Magnitude < MERGE_TOL then
+							local lo, hi = math.max(0, math.min(ta, tb)), math.min(L, math.max(ta, tb))
+							if hi - lo > 0.02 then
+								table.insert(cover, { lo, hi })
+							end
+						end
+					end
+				end
+			end
+		end)
+		if #cover == 0 then
+			addPiece(a, b, u, L, ROut[r], RPart[r])
+		else
+			merged += 1
+			table.sort(cover, function(x, y)
+				return x[1] < y[1]
+			end)
+			-- 덮이지 않은 구간만 남긴다
+			local pos = 0
+			local function keep(t0: number, t1: number)
+				if t1 - t0 > KEEP_MIN then
+					addPiece(a + u * t0, a + u * t1, u, t1 - t0, ROut[r], RPart[r])
+				end
+			end
+			for _, c in cover do
+				if c[1] > pos then
+					keep(pos, c[1])
+				end
+				pos = math.max(pos, c[2])
+			end
+			if pos < L then
+				keep(pos, L)
+			end
+		end
+		if oi % 200 == 0 then
+			yieldSometimes()
+		end
+	end
+	-- ── 떠 있는 잡선 빼기 ──
+	-- 짧은데(ISO_LEN 미만) 양 끝 어디에도 다른 선이 닿지 않는 토막(묻힌 선 자르기에 남은 부스러기·메시 선 부스러기)
+	local ISO_LEN, ISO_TOUCH = 0.5, 0.1
+	local function touches(p: Vector3, self: number): boolean
+		local l = pbk[vkey(p.X // MB, p.Y // MB, p.Z // MB)]
+		if l then
+			for _, q in l do
+				if q ~= self then
+					local qa = PA[q]
+					local t = math.clamp((p - qa):Dot(PU[q]), 0, PL[q])
+					if (p - (qa + PU[q] * t)).Magnitude < ISO_TOUCH then
+						return true
+					end
+				end
+			end
+		end
+		-- (버킷 경계 근처는 이웃 버킷도 본다)
+		for _, o in { Vector3.new(ISO_TOUCH, 0, 0), Vector3.new(-ISO_TOUCH, 0, 0), Vector3.new(0, ISO_TOUCH, 0), Vector3.new(0, -ISO_TOUCH, 0), Vector3.new(0, 0, ISO_TOUCH), Vector3.new(0, 0, -ISO_TOUCH) } do
+			local p2 = p + o
+			local k2 = vkey(p2.X // MB, p2.Y // MB, p2.Z // MB)
+			if k2 ~= vkey(p.X // MB, p.Y // MB, p.Z // MB) then
+				local l2 = pbk[k2]
+				if l2 then
+					for _, q in l2 do
+						if q ~= self then
+							local qa = PA[q]
+							local t = math.clamp((p - qa):Dot(PU[q]), 0, PL[q])
+							if (p - (qa + PU[q] * t)).Magnitude < ISO_TOUCH then
+								return true
+							end
+						end
+					end
+				end
+			end
+		end
+		return false
+	end
+	local isolated = 0
+	World.SPart = {}
+	local SPart = World.SPart
+	for q = 1, np do
+		local L = PL[q]
+		if L < ISO_LEN and not touches(PA[q], q) and not touches(PB[q], q) then
+			isolated += 1
+			continue
+		end
+		-- 긴 모서리를 SegmentLength 이하로 나눈다(가까운 쪽부터 그려지게)
+		local a, d = PA[q], PB[q] - PA[q]
+		local k = math.max(1, math.ceil(L / segLen))
+		local out = POut[q]
+		for s = 0, k - 1 do
+			local pa = a + d * (s / k)
+			local pb = a + d * ((s + 1) / k)
+			n += 1
+			SA[n] = pa
+			SB[n] = pb
+			SM[n] = (pa + pb) / 2
+			SOut[n] = if out then out else nil
+			SPart[n] = PPart[q]
+		end
+		if q % 500 == 0 then
+			yieldSometimes()
+		end
+	end
+	World.merged = merged
+	World.isolatedDropped = isolated
+	World.runCount = nr
 	World.segCount = n
 
 	-- 선분 ↔ 복셀
@@ -45236,7 +46160,7 @@ return World
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="321">
+      <Item class="ModuleScript" referent="323">
         <Properties>
           <string name="Name">SpriteAnim</string>
           <string name="Source"><![CDATA[--!strict
@@ -45435,7 +46359,7 @@ return SpriteAnim
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="322">
+      <Item class="ModuleScript" referent="324">
         <Properties>
           <string name="Name">UI</string>
           <string name="Source"><![CDATA[--!strict
@@ -45667,7 +46591,7 @@ return UI
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="323">
+  <Item class="Workspace" referent="325">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>

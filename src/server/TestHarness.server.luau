@@ -2736,7 +2736,21 @@ local function revealAll()
 				if body == 0 then
 					table.insert(bodyless, m.model.Name)
 				end
-				place(p, m.root.Position + m.root.CFrame.LookVector * 8 + Vector3.new(0, 3, 0))
+				-- 괴물 앞 8스터드. 괴물이 벽을 보고 서 있으면 그 자리는 벽 너머라 음파가 안 닿는 게 맞다(시험 자리 잘못) →
+				-- 앞·뒤·오른쪽·왼쪽 중 괴물과 사이에 맵 벽이 없는 첫 자리에 세운다(없으면 예전처럼 앞)
+				local rc = RaycastParams.new()
+				rc.FilterType = Enum.RaycastFilterType.Include
+				rc.FilterDescendantsInstances = { workspace:FindFirstChild("Stage") :: Instance }
+				local cf = m.root.CFrame
+				local spot = cf.Position + cf.LookVector * 8 + Vector3.new(0, 3, 0)
+				for _, dir in { cf.LookVector, -cf.LookVector, cf.RightVector, -cf.RightVector } do
+					local cand = cf.Position + dir * 8 + Vector3.new(0, 3, 0)
+					if not workspace:Raycast(cf.Position + Vector3.new(0, 1.5, 0), cand - cf.Position - Vector3.new(0, 1.5, 0), rc) then
+						spot = cand
+						break
+					end
+				end
+				place(p, spot)
 				task.wait(0.5)
 				ask(p, "pulseAt", root(p).Position + Vector3.new(0, 1.5, 0))
 				local ok = waitFor(function()
@@ -3827,6 +3841,8 @@ task.spawn(function()
 			revealTest()
 		elseif args.Test == "propmesh" or args.Test == "propshot" then
 			require(script.Parent.TestPropMesh)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
+		elseif args.Test == "lineqa" or args.Test == "lineshot" then
+			require(script.Parent.TestSonarLines)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
 		elseif args.Test == "netaudio" or args.Test == "netflood" then
 			require(script.Parent.TestNetAudio)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
 		elseif args.Test == "stuckqa" then

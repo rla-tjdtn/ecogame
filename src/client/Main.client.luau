@@ -1218,6 +1218,21 @@ task.spawn(function()
 				end
 			end
 			return out
+		elseif cmd == "lineQA" then
+			-- (시험) 음파 선 품질 숫자(겹선·짧은 조각·떠 있는 선·못 붙는 선분·실루엣): SonarQA
+			-- (오래 걸릴 수 있어 따로 돌리고, 결과는 "lineQAResult" 로 가져간다: 시험 probe 는 10초면 끊긴다)
+			local QA = require(script.Parent:WaitForChild("SonarQA")) :: any
+			QA.result = nil
+			task.spawn(function()
+				local ok, r = pcall(QA.run)
+				QA.result = if ok then r else { error = tostring(r) }
+			end)
+			return true
+		elseif cmd == "pulseRemote" then
+			-- (시험) 팀원 음파처럼(내 음파가 아니라 풀이 가득 차면 새 선을 빼먹는다): 선 풀 부족(dropped) 측정
+			return Pulses.start(arg :: Vector3, nil, false)
+		elseif cmd == "lineQAResult" then
+			return (require(script.Parent:WaitForChild("SonarQA")) :: any).result
 		elseif cmd == "setMode" then
 			Movement.forced = arg
 			return true
