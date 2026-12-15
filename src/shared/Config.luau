@@ -18,9 +18,9 @@ Config.Sonar = {
 	FarLevel = 0.45, -- 반경 끝에 있는 선의 밝기 배율(가까울수록 1)
 	LineColor = Color3.fromRGB(215, 215, 215), -- (눈부심을 줄이려고 조금 어둡게)
 	-- 선 굵기: 카메라와의 거리에 비례해 화면상 굵기가 거의 일정하게 보이도록
-	LineMinWidth = 0.022, -- (눈이 아프지 않게 얇게: 0.035 → 0.022)
-	LineWidthPerStud = 0.0013,
-	LineMaxWidth = 0.075,
+	LineMinWidth = 0.015, -- (눈이 아프지 않게 얇게: 0.035 → 0.022 → 0.015, 사용자 "선들이 너무 두꺼워")
+	LineWidthPerStud = 0.0009, -- (0.0013 → 0.0009)
+	LineMaxWidth = 0.05, -- (0.075 → 0.05)
 	SegmentLength = 2.5, -- 긴 모서리를 이 길이 이하로 잘라 가까운 쪽부터 그려지게 한다
 	CellSize = 2, -- 파동 전파용 복셀 크기(스터드)
 	AttachDistance = 2.6, -- 선분이 이 거리 안의 빈 복셀을 통해 음파를 받는다

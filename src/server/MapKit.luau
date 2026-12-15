@@ -43,6 +43,15 @@ local function base(p: BasePart, parent: Instance, opts: Opts?)
 	if o.shape then
 		p:SetAttribute("SonarShape", o.shape)
 	end
+	-- 선 파트(한 획): 부딪히지 않는 것은 몸을 선 굵기(최소 0.015)보다 가늘게 — 가운데 그은 선이 검은 몸에 묻히지 않게. 선 길이·자리는 그대로
+	if o.shape == "Line" and not p.CanCollide then
+		local s = p.Size
+		local L = math.max(s.X, s.Y, s.Z)
+		local function thin(v: number): number
+			return if v >= L then v else math.min(v, 0.01)
+		end
+		p.Size = Vector3.new(thin(s.X), thin(s.Y), thin(s.Z))
+	end
 	if o.axis then
 		p:SetAttribute("SonarEdgeAxis", o.axis)
 	end
