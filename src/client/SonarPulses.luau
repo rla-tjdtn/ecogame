@@ -649,6 +649,29 @@ local function expand(p: Pulse, limitD: number, budget: number): number
 	return budget
 end
 
+-- 같은 줄 잇기: 정적 선분이 켜지면 같은 곧은 줄의 나머지 조각을 (줄 따라 거리만큼 늦게) 이어 켠다. 반경을 RUN_EXTEND 까지 넘을 수 있다
+local RUN_EXTEND = 12
+local function extendRun(p: Pulse, id: number, arrival: number)
+	local run = World.SRun[id]
+	if not run then
+		return
+	end
+	local segs = World.RunSegs[run]
+	local SM = World.SM
+	local seen = p.seen
+	local m0 = SM[id]
+	local lim = S.Radius + RUN_EXTEND
+	for _, t in segs do
+		if buffer.readu8(seen, t) == 0 then
+			local arr = arrival + (SM[t] - m0).Magnitude
+			if arr <= lim then
+				buffer.writeu8(seen, t, 1)
+				bucketAdd(p, arr, t)
+			end
+		end
+	end
+end
+
 local function reveal(p: Pulse, id: number, arrival: number, now: number)
 	-- 밝기는 쏜 자리에서 선까지 곧은 거리로(한 줄 안에서 매끈하게 어두워진다). 예전에는 벽을 돌아가는 경로 거리(arrival)라
 	-- 이웃 조각이 다른 칸에 붙어 경로가 다르면 한 줄(난간 등)의 밝기가 조각마다 들쭉날쭉했다. (나타나는 때는 그대로 arrival)
@@ -658,6 +681,7 @@ local function reveal(p: Pulse, id: number, arrival: number, now: number)
 	Lines.force = p.own
 	if id > 0 then
 		Lines.show(World.SA[id], World.SB[id], now, peak, id, p.cam, false)
+		extendRun(p, id, arrival)
 	else
 		local s = -id
 		Lines.show(p.dynA[s], p.dynB[s], now, peak, p.dynKey[s] - 1e7, p.cam, true, p.dynTint[s])
@@ -691,7 +715,7 @@ function Pulses.update(now: number)
 		local settled = pending(p)
 		local limit = math.min(front, settled)
 		-- 한 프레임에 새로 보여 줄 선 수를 제한한다(모든 음파 합계, 버킷 중간에서도 멈춘다 — 빽빽한 곳에서 한 프레임이 길어지지 않게)
-		while p.nextBucket <= limit and p.nextBucket <= R + 1 and showLeft > 0 do
+		while p.nextBucket <= limit and p.nextBucket <= R + RUN_EXTEND + 1 and showLeft > 0 do
 			local l = p.buckets[p.nextBucket]
 			if l then
 				local k = p.bucketPos
@@ -712,7 +736,7 @@ function Pulses.update(now: number)
 		local r1 = os.clock()
 		revealTime += r1 - r0
 		p.cpu += r1 - c0
-		if p.nextBucket > R + 1 and pending(p) > R then
+		if p.nextBucket > R + RUN_EXTEND + 1 and pending(p) > R then
 			table.remove(pulses, i)
 			cost.sum += p.cpu
 			cost.n += 1

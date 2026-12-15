@@ -3841,7 +3841,7 @@ task.spawn(function()
 			revealTest()
 		elseif args.Test == "propmesh" or args.Test == "propshot" then
 			require(script.Parent.TestPropMesh)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
-		elseif args.Test == "lineqa" or args.Test == "lineshot" or args.Test == "partqa" or args.Test == "zoneshot" then
+		elseif args.Test == "lineqa" or args.Test == "lineshot" or args.Test == "partqa" or args.Test == "zoneshot" or args.Test == "edgediff" or args.Test == "viewqa" then
 			require(script.Parent.TestSonarLines)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
 		elseif args.Test == "remodelqa" or args.Test == "railshot" then
 			require(script.Parent.TestRemodel)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })

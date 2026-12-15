@@ -1247,6 +1247,35 @@ task.spawn(function()
 				PQ.result = if ok then r else { error = tostring(r) }
 			end)
 			return true
+		elseif cmd == "viewQA" then
+			-- (시험) 한 자리 음파가 켜는 선 vs 보이는 선(SonarViewQA)
+			local VQ = require(script.Parent:WaitForChild("SonarViewQA")) :: any
+			VQ.lineMids = nil
+			VQ.listNear = typeof(arg) == "table" and arg[3] == true
+			VQ.probe = if typeof(arg) == "table" and arg[4] then arg[4] else nil
+			if typeof(arg) == "table" then
+				-- { eye, look }: 카메라를 그쪽으로 두고 음파를 쏜 뒤 2.4초 기다려 실제 그려진 선과도 비교
+				local eye, look = arg[1] :: Vector3, arg[2] :: Vector3
+				workspace.CurrentCamera.CameraType = Enum.CameraType.Scriptable
+				workspace.CurrentCamera.CFrame = CFrame.lookAt(eye, look)
+				Pulses.start(eye, player.Character, true)
+				task.wait(2.4)
+				VQ.lineMids = Lines.litMidpoints()
+				arg = eye
+			end
+			local ok, r = pcall(VQ.run, arg :: Vector3)
+			return if ok then r else { error = tostring(r) }
+		elseif cmd == "edgeDiff" then
+			-- (시험) fbf6348 기준선과 지금 선분 비교(SonarEdgeDiff)
+			local ED = require(script.Parent:WaitForChild("SonarEdgeDiff")) :: any
+			ED.result = nil
+			task.spawn(function()
+				local ok, r = pcall(ED.run, World.stage)
+				ED.result = if ok then r else { error = tostring(r) }
+			end)
+			return true
+		elseif cmd == "edgeDiffResult" then
+			return (require(script.Parent:WaitForChild("SonarEdgeDiff")) :: any).result
 		elseif cmd == "partQAResult" then
 			return (require(script.Parent:WaitForChild("SonarPartQA")) :: any).result
 		elseif cmd == "lineQAResult" then

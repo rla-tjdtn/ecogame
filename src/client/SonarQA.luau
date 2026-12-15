@@ -315,6 +315,7 @@ function QA.run(): { [string]: any }
 	end
 	return {
 		flatSeam = flatSeam,
+		creases = (World :: any).creases,
 		flatSamples = flatSamples,
 		segs = n,
 		dupes = dupes,

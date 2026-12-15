@@ -867,6 +867,170 @@ function World.build(stage: Folder)
 		yieldSometimes()
 	end
 
+	-- ── 두 상자가 서로 파고든 곳의 접힌 선(교차선) ──
+	-- 2층 바닥판이 벽 속까지 들어가거나 벽이 바닥판을 뚫고 내려가면, 벽과 바닥이 만나는 줄은 어느 파트의 모서리도 아니라서
+	-- 예전부터 그려지지 않았다(벽 선이 바닥에 안 닿고 떠 보였다). 상자 A 의 면과 상자 B 의 면이 직각으로 만나는 줄 중
+	-- 두 면 바깥 쪽(빈 쪽)이 실제로 비어 있고, A 면 안쪽은 A, B 면 안쪽은 B 인 구간만 접힌 선으로 더한다.
+	do
+		local boxes: { BasePart } = {}
+		local CB = 8
+		local cbk: { [number]: { number } } = {}
+		for _, p in statics do
+			if Geo.shapeOf(p) == "Box" and p:GetAttribute("SonarHidden") ~= true and p.Transparency < 1 then
+				local sz = p.Size
+				if math.max(sz.X, sz.Y, sz.Z) >= 2 and math.min(sz.X, sz.Y, sz.Z) >= 0.2 then
+					table.insert(boxes, p)
+					local id = #boxes
+					local cf = p.CFrame
+					local X, Y, Z = cf.XVector, cf.YVector, cf.ZVector
+					local h = sz / 2
+					local half = Vector3.new(
+						math.abs(X.X) * h.X + math.abs(Y.X) * h.Y + math.abs(Z.X) * h.Z,
+						math.abs(X.Y) * h.X + math.abs(Y.Y) * h.Y + math.abs(Z.Y) * h.Z,
+						math.abs(X.Z) * h.X + math.abs(Y.Z) * h.Y + math.abs(Z.Z) * h.Z
+					)
+					local a = (p.Position - half) // CB
+					local b = (p.Position + half) // CB
+					for z = a.Z, b.Z do
+						for y = a.Y, b.Y do
+							for x = a.X, b.X do
+								local k = vkey(x, y, z)
+								local l = cbk[k]
+								if l then
+									table.insert(l, id)
+								else
+									cbk[k] = { id }
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+		-- 면: 가운데, 법선, 두 축, 반폭
+		local function faces(p: BasePart)
+			local cf, h = p.CFrame, p.Size / 2
+			local X, Y, Z = cf.XVector, cf.YVector, cf.ZVector
+			local c = cf.Position
+			return {
+				{ c + X * h.X, X, Y, Z, h.Y, h.Z }, { c - X * h.X, -X, Y, Z, h.Y, h.Z },
+				{ c + Y * h.Y, Y, X, Z, h.X, h.Z }, { c - Y * h.Y, -Y, X, Z, h.X, h.Z },
+				{ c + Z * h.Z, Z, X, Y, h.X, h.Y }, { c - Z * h.Z, -Z, X, Y, h.X, h.Y },
+			}
+		end
+		-- 직선 p0 + t*u 가 면 사각형 안에 드는 t 구간
+		local function clip(p0: Vector3, u: Vector3, f, t0: number, t1: number): (number, number)
+			local c, ax, bx, ha, hb = f[1], f[3], f[4], f[5], f[6]
+			for _, e in { { ax, ha }, { bx, hb } } do
+				local axis, hw = e[1], e[2]
+				local o = (p0 - c):Dot(axis)
+				local du = u:Dot(axis)
+				if math.abs(du) < 1e-6 then
+					if math.abs(o) > hw + 1e-4 then
+						return 1, 0
+					end
+				else
+					local ta, tb = (-hw - o) / du, (hw - o) / du
+					if ta > tb then
+						ta, tb = tb, ta
+					end
+					t0, t1 = math.max(t0, ta), math.min(t1, tb)
+				end
+			end
+			return t0, t1
+		end
+		local function insideBox(p: BasePart, q: Vector3): boolean
+			local l = p.CFrame:PointToObjectSpace(q)
+			local h = p.Size / 2
+			return math.abs(l.X) <= h.X and math.abs(l.Y) <= h.Y and math.abs(l.Z) <= h.Z
+		end
+		local done: { [number]: boolean } = {}
+		local creases = 0
+		local CE = 0.06
+		for ia, A in boxes do
+			local fa = faces(A)
+			local cf = A.CFrame
+			local seenB: { [number]: boolean } = {}
+			local X, Y, Z = cf.XVector, cf.YVector, cf.ZVector
+			local h = A.Size / 2
+			local half = Vector3.new(
+				math.abs(X.X) * h.X + math.abs(Y.X) * h.Y + math.abs(Z.X) * h.Z,
+				math.abs(X.Y) * h.X + math.abs(Y.Y) * h.Y + math.abs(Z.Y) * h.Z,
+				math.abs(X.Z) * h.X + math.abs(Y.Z) * h.Y + math.abs(Z.Z) * h.Z
+			)
+			local a = (A.Position - half) // CB
+			local b = (A.Position + half) // CB
+			for z = a.Z, b.Z do
+				for y = a.Y, b.Y do
+					for x = a.X, b.X do
+						for _, ib in cbk[vkey(x, y, z)] or {} do
+							if ib ~= ia and not seenB[ib] then
+								seenB[ib] = true
+								local key = math.min(ia, ib) * 65536 + math.max(ia, ib)
+								if not done[key] then
+									done[key] = true
+									local B = boxes[ib]
+									local fb = faces(B)
+									for _, f1 in fa do
+										for _, f2 in fb do
+											local n1, n2 = f1[2], f2[2]
+											if math.abs(n1:Dot(n2)) < 0.02 then
+												local d = n1:Cross(n2)
+												local dl = d.Magnitude
+												local u = d / dl
+												-- 두 평면 위의 한 점
+												local d1, d2 = n1:Dot(f1[1]), n2:Dot(f2[1])
+												local p0 = (n2:Cross(d) * d1 + d:Cross(n1) * d2) / (dl * dl)
+												local t0, t1 = clip(p0, u, f1, -1e6, 1e6)
+												if t1 - t0 > 0.3 then
+													t0, t1 = clip(p0, u, f2, t0, t1)
+												end
+												if t1 - t0 > 0.3 then
+													-- 0.5 간격으로: 바깥(두 면 앞)이 비고, A 면 뒤는 A, B 면 뒤는 B 인 구간
+													local L = t1 - t0
+													local k = math.max(1, math.ceil(L / 0.5))
+													local runS: number? = nil
+													local function ok(t: number): boolean
+														local m = p0 + u * t
+														return not inside(m + (n1 + n2) * CE) and insideBox(A, m - n1 * CE + n2 * CE) and insideBox(B, m + n1 * CE - n2 * CE)
+													end
+													for sIdx = 0, k do
+														local t = t0 + L * math.min(1, (sIdx + 0.5) / k)
+														local good = sIdx < k and ok(t)
+														if good and not runS then
+															runS = t0 + L * (sIdx / k)
+														elseif not good and runS then
+															local te = t0 + L * (sIdx / k)
+															if te - runS > 0.3 then
+																nr += 1
+																RA[nr] = p0 + u * runS
+																RB[nr] = p0 + u * te
+																RL[nr] = te - runS
+																ROut[nr] = { n1, n2 }
+																RPart[nr] = A
+																RCen[nr] = false
+																creases += 1
+															end
+															runS = nil
+														end
+													end
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			if ia % 50 == 0 then
+				yieldSometimes()
+			end
+		end
+		World.creases = creases
+	end
+
 	-- ── 겹선 합치기 ──
 	-- 같은 자리(또는 MERGE_TOL 안 나란히)에 겹친 모서리는 한 줄만 남긴다: 맞붙은 상자 둘의 같은 모서리, 얇은 판의 위·아래 윤곽(0.06 간격),
 	-- 메시 선과 남은 기본 도형 선 등. 예전에는 두 줄이 조금 어긋나 겹쳐 두껍고 들쭉날쭉한 띠처럼 보였다.
@@ -1109,6 +1273,9 @@ function World.build(stage: Folder)
 		emit(a + u * s0, a + u * s1, POut[sq], PPart[sq], PCen[sq])
 		joined += cnt - 1
 	end
+	if World.debugKeep then
+		World.dbg = { raw = { RA, RB, nr }, dedup = { PA, PB, np }, joined = { NA, NB, nn } }
+	end
 	-- 새 토막으로 바꾸고 버킷을 다시 만든다
 	PA, PB, PU, PL, POut, PPart, PCen, np = NA, NB, NU, NL, NOut, NPart, NCen, nn
 	pbk = {}
@@ -1189,6 +1356,10 @@ function World.build(stage: Folder)
 	local isolated = 0
 	World.SPart = {}
 	local SPart = World.SPart
+	-- 한 줄(곧은 토막) 번호: 음파가 그 줄의 한 조각에 닿으면 같은 줄 나머지도 이어서 켠다(반경 끝에서 벽 선이 중간에 잘려 떠 보이지 않게)
+	World.SRun = {} :: { number }
+	World.RunSegs = {} :: { { number } }
+	local SRun, RunSegs = World.SRun, World.RunSegs
 	-- (잡선으로 빼면 부품에 선이 하나도 안 남는 경우(투입구·명판처럼 작은 부품)는 그 부품의 가장 긴 토막 하나를 남긴다)
 	local isoFlag: { [number]: boolean } = {}
 	local keptOf: { [BasePart]: number } = {}
@@ -1197,7 +1368,10 @@ function World.build(stage: Folder)
 		if stub[q] then
 			continue
 		end
-		if PL[q] < ISO_LEN and not PCen[q] and not touches(PA[q], q) and not touches(PB[q], q) then
+		-- (큰 구조물(벽·바닥·기둥 등, 한 변 4 이상 기본 도형)의 모서리는 짧아도 진짜 모서리라 남긴다)
+		local pp = PPart[q]
+		local big = pp and not pp:IsA("MeshPart") and math.max(pp.Size.X, pp.Size.Y, pp.Size.Z) >= 4
+		if PL[q] < ISO_LEN and not big and not PCen[q] and not touches(PA[q], q) and not touches(PB[q], q) then
 			isoFlag[q] = true
 			local pt = PPart[q]
 			local b = bestIso[pt]
@@ -1226,6 +1400,10 @@ function World.build(stage: Folder)
 		local a, d = PA[q], PB[q] - PA[q]
 		local k = math.max(1, math.ceil(L / segLen))
 		local out = POut[q]
+		local runList: { number }? = if k > 1 then {} else nil
+		if runList then
+			table.insert(RunSegs, runList)
+		end
 		for s = 0, k - 1 do
 			local pa = a + d * (s / k)
 			local pb = a + d * ((s + 1) / k)
@@ -1235,6 +1413,10 @@ function World.build(stage: Folder)
 			SM[n] = (pa + pb) / 2
 			SOut[n] = if out then out else nil
 			SPart[n] = PPart[q]
+			if runList then
+				table.insert(runList, n)
+				SRun[n] = #RunSegs
+			end
 		end
 		if q % 500 == 0 then
 			yieldSometimes()
@@ -1268,6 +1450,11 @@ function World.build(stage: Folder)
 				-- 그래도 없으면: 3.2 안 빈 칸 중 그 칸 가운데에서 선분 가운데까지 실제로 가리는 것이 없는 가장 가까운 칸
 				-- (주차 턱처럼 앞뒤가 다른 물건에 막힌 모서리도 비스듬히 보이는 칸에서 켜진다)
 				cells = World.attachSight(SM[s], stage)
+			end
+			if #cells == 0 and SOut[s] then
+				-- 마지막: 예전(fbf6348) 규칙 그대로 — 두 면 법선의 합 쪽 빈 칸(2층 바닥판 가장자리 등이 이것으로만 켜졌다)
+				local o2 = SOut[s] :: { Vector3 }
+				cells = World.attachFar(SM[s], o2[1] + (o2[2] or Vector3.zero))
 			end
 			if #cells == 0 then
 				World.unattached += 1

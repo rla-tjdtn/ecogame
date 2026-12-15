@@ -110,7 +110,7 @@ local function lineqa(ctx)
 				q.stage = i
 				log(("[LINEQA] stage %d segs %d dupes %d (%.1f studs) tiny %d isolated %d unattached %d silPieces %d silUnattached %d joints %d silGap %d dropped %d shown %d build %dms qa %dms"):format(
 					i, q.segs, q.dupes, q.dupLen, q.tiny, q.isolated, q.unattached, q.silPieces, q.silUnattached, q.joints, q.silGap, dropped, shown, q.buildCpu or -1, q.ms))
-				log(("[FLAT] stage %d flatSeam %d"):format(i, q.flatSeam or -1))
+				log(("[FLAT] stage %d flatSeam %d creases %d"):format(i, q.flatSeam or -1, q.creases or -1))
 				for _, g in q.flatSamples or {} do
 					log("[FLAT-S] " .. g)
 				end
@@ -415,6 +415,45 @@ local function zoneshot(ctx)
 					break
 				end
 			end
+			-- 문·통로 앞(문 머리 DoorHead 앞 7스터드에서 문 안쪽을 본다): 서로 먼 문 3곳
+			local heads = {}
+			for _, d in stage:GetDescendants() do
+				if d:IsA("BasePart") and d.Name == "DoorHead" then
+					table.insert(heads, d)
+				end
+			end
+			local dpicks = {}
+			for k = 1, math.min(3, #heads) do
+				local bh, bd = nil, -1
+				for _, h in heads do
+					local dmin = math.huge
+					for _, q in dpicks do
+						dmin = math.min(dmin, (q.Position - h.Position).Magnitude)
+					end
+					if dmin == math.huge then
+						dmin = (h.Position - start).Magnitude
+					end
+					if dmin > bd and not table.find(dpicks, h) then
+						bh, bd = h, dmin
+					end
+				end
+				if bh then
+					table.insert(dpicks, bh)
+				end
+			end
+			for k, h in dpicks do
+				local ax = h.CFrame.LookVector
+				local mid = h.Position - Vector3.new(0, 5, 0)
+				local floorY = h.Position.Y - 6
+				for _, sg in { 1, -1 } do
+					local stand = Vector3.new(mid.X, floorY, mid.Z) + ax * (7 * sg)
+					local down = workspace:Raycast(stand + Vector3.new(0, 4, 0), Vector3.new(0, -12, 0), rp)
+					if down then
+						shoot(i, rd, "door" .. k .. (if sg > 0 then "a" else "b"), h:GetFullName(), down.Position, mid - ax * (6 * sg))
+						break
+					end
+				end
+			end
 			for _, e in objs do
 				local inst = e[2] :: Instance
 				local at: Vector3, ext: number
@@ -448,8 +487,171 @@ local function zoneshot(ctx)
 	ctx.check("zone shots staged", count > 0, count)
 end
 
+-- viewqa: 장마다 서로 먼 배회 지점 16곳(+시작 자리)에서, 그 자리 음파 한 번이 켜는 선과 눈에 보이는 선(30 안)을 비교한다.
+--   unlit = 보이는데 안 켜지는 선분(noCell: 받을 칸 없음, farCell: 칸이 있지만 이 음파 경로로 닿지 않음)
+local function viewqa(ctx)
+	local ask, check, log = ctx.ask, ctx.check, ctx.log
+	local ps = ctx.readyPlayers(1)
+	local p = ps and ps[1]
+	check("player ready", p ~= nil)
+	if not p then
+		return
+	end
+	local total = { vis = 0, unlit = 0, noCell = 0, farCell = 0, spots = 0 }
+	for _, i in stageList(ctx) do
+		Round.startStage(i)
+		ctx.readyPlayers(1)
+		local st = waitClient(ctx, p)
+		freezeMonsters()
+		if not st then
+			check(("stage %d client world ready"):format(i), false)
+			continue
+		end
+		local nodes = (Round.info :: any).nodes or {}
+		local start = Round.info.spawns and Round.info.spawns[1] and Round.info.spawns[1].Position or Vector3.zero
+		local picks: { Vector3 } = { start }
+		for _ = 1, 16 do
+			local bn, bd = nil, 0
+			for _, n in nodes do
+				local best = math.huge
+				for _, q in picks do
+					best = math.min(best, Vector3.new(n.X - q.X, (n.Y - q.Y) * 3, n.Z - q.Z).Magnitude)
+				end
+				if best > bd then
+					bn, bd = n, best
+				end
+			end
+			if not bn or bd < 10 then
+				break
+			end
+			table.insert(picks, bn)
+		end
+		local px, py, pz = tostring(ctx.args.Pick or ""):match("^([%d%.%-]+),([%d%.%-]+),([%d%.%-]+)$")
+		if px then
+			picks = { Vector3.new(tonumber(px), tonumber(py), tonumber(pz)) }
+		end
+		local sv, su, snc, sfc = 0, 0, 0, 0
+		local stage = workspace:FindFirstChild("Stage")
+		local vrp = RaycastParams.new()
+		vrp.FilterType = Enum.RaycastFilterType.Include
+		vrp.FilterDescendantsInstances = { stage }
+		vrp.RespectCanCollide = true
+		local sd = 0
+		local sdc = 0
+		for k, n in picks do
+			local eye = n + Vector3.new(0, 1.6, 0)
+			-- (구역 화면과 같은 규칙: 25 안에서 가장 트인 쪽을 조금 내려다본다)
+			local bestDir, bestLen = Vector3.new(0, 0, -1), -1
+			for a = 0, 7 do
+				local dir = Vector3.new(math.cos(a * math.pi / 4), 0, math.sin(a * math.pi / 4))
+				local hit = workspace:Raycast(eye, dir * 40, vrp)
+				local L = if hit then (hit.Position - eye).Magnitude else 40
+				L = if L <= 25 then L else 25 - (L - 25) * 0.6
+				if L > bestLen then
+					bestDir, bestLen = dir, L
+				end
+			end
+			local look = eye + bestDir * 12 - Vector3.new(0, 2, 0)
+			local lx, ly, lz = tostring(ctx.args.Look or ""):match("^([%d%.%-]+),([%d%.%-]+),([%d%.%-]+)$")
+			if lx then
+				look = Vector3.new(tonumber(lx), tonumber(ly), tonumber(lz))
+			end
+			ctx.place(p, n + Vector3.new(0, 0.5, 0), look)
+			task.wait(0.3)
+			ask(p, "resetCooldown")
+			local probe = nil
+			local qx, qy, qz, dx, dy, dz = tostring(ctx.args.Creature or ""):match("^([%d%.%-]+),([%d%.%-]+),([%d%.%-]+),([%d%.%-]+),([%d%.%-]+),([%d%.%-]+)$")
+			if qx then
+				probe = { Vector3.new(tonumber(qx), tonumber(qy), tonumber(qz)), Vector3.new(tonumber(dx), tonumber(dy), tonumber(dz)) }
+			end
+			local r = ask(p, "viewQA", { eye, look, px ~= nil, probe })
+			log(("[SHOT] ch%d-r1 vq%d x eye=%.1f,%.1f,%.1f unixms=%d"):format(i, k, eye.X, eye.Y, eye.Z, DateTime.now().UnixTimestampMillis))
+			for _, pl in (r and r.probe) or {} do
+				log("[VIEWQA-P] " .. pl)
+			end
+			for _, nl in (r and r.near) or {} do
+				log("[VIEWQA-N] " .. nl)
+			end
+			if r and r.drawCheck then
+				sd += r.drawMiss
+				sdc += r.drawCheck
+				if r.drawMiss > 0 then
+					log(("[VIEWQA-D] ch%d spot%d eye=%.1f,%.1f,%.1f onScreen %d notDrawn %d : %s"):format(i, k, eye.X, eye.Y, eye.Z, r.drawCheck, r.drawMiss, table.concat(r.drawSamples, " | ")))
+				end
+			end
+			if r and r.error == nil then
+				sv += r.vis
+				su += r.unlit
+				snc += r.noCell
+				sfc += r.farCell
+				if r.unlit > 0 then
+					log(("[VIEWQA-S] ch%d spot%d eye=%.1f,%.1f,%.1f vis %d unlit %d (%d studs) noCell %d farCell %d"):format(i, k, eye.X, eye.Y, eye.Z, r.vis, r.unlit, r.unlitLen, r.noCell, r.farCell))
+					for j, sline in r.samples do
+						if j <= 8 then
+							log("[VIEWQA-X] " .. sline)
+						end
+					end
+				end
+			else
+				log(("[VIEWQA-ERR] ch%d spot%d %s"):format(i, k, r and r.error or "nil"))
+			end
+		end
+		log(("[VIEWQA] stage %d spots %d vis %d unlit %d noCell %d farCell %d | onScreen %d notDrawn %d"):format(i, #picks, sv, su, snc, sfc, sdc, sd))
+		total.vis += sv
+		total.unlit += su
+		total.noCell += snc
+		total.farCell += sfc
+		total.spots += #picks
+		ctx.R.info["viewqa" .. i] = { vis = sv, unlit = su }
+	end
+	log(("[VIEWQA] total spots %d vis %d unlit %d noCell %d farCell %d"):format(total.spots, total.vis, total.unlit, total.noCell, total.farCell))
+end
+
+-- edgediff: fbf6348 기준선에 있던 선분 중 지금 덮이지 않는 길이(빠진 모서리 후보)를 장마다 센다
+local function edgediff(ctx)
+	local ask, check, log = ctx.ask, ctx.check, ctx.log
+	local ps = ctx.readyPlayers(1)
+	local p = ps and ps[1]
+	check("player ready", p ~= nil)
+	if not p then
+		return
+	end
+	for _, i in stageList(ctx) do
+		Round.startStage(i)
+		ctx.readyPlayers(1)
+		local st = waitClient(ctx, p)
+		freezeMonsters()
+		if not st then
+			check(("stage %d client world ready"):format(i), false)
+			continue
+		end
+		ask(p, "edgeDiff")
+		local q = nil
+		local t = os.clock()
+		while os.clock() - t < 300 do
+			q = ask(p, "edgeDiffResult")
+			if q then
+				break
+			end
+			task.wait(1)
+		end
+		check(("stage %d edge diff finished"):format(i), q ~= nil and q.error == nil, q and q.error)
+		if q and q.top then
+			log(("[EDGEDIFF] stage %d baseSegs %d nowSegs %d baseLen %d missLen %.1f missRuns %d qa %dms | %s"):format(i, q.baseSegs, q.nowSegs, q.baseLen, q.missLen, q.missRuns, q.ms, q.stageMiss or ""))
+			for _, sline in q.top do
+				log(("[EDGEDIFF-P] ch%d %s"):format(i, sline))
+			end
+			ctx.R.info["edgediff" .. i] = { missLen = q.missLen, missRuns = q.missRuns, baseLen = q.baseLen }
+		end
+	end
+end
+
 return function(ctx)
-	if ctx.args.Test == "zoneshot" then
+	if ctx.args.Test == "edgediff" then
+		edgediff(ctx)
+	elseif ctx.args.Test == "viewqa" then
+		viewqa(ctx)
+	elseif ctx.args.Test == "zoneshot" then
 		zoneshot(ctx)
 	elseif ctx.args.Test == "lineshot" then
 		lineshot(ctx)
