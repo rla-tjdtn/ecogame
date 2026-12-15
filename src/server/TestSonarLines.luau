@@ -110,6 +110,11 @@ local function lineqa(ctx)
 				q.stage = i
 				log(("[LINEQA] stage %d segs %d dupes %d (%.1f studs) tiny %d isolated %d unattached %d silPieces %d silUnattached %d joints %d silGap %d dropped %d shown %d build %dms qa %dms"):format(
 					i, q.segs, q.dupes, q.dupLen, q.tiny, q.isolated, q.unattached, q.silPieces, q.silUnattached, q.joints, q.silGap, dropped, shown, q.buildCpu or -1, q.ms))
+				log(("[FLAT] stage %d flatSeam %d"):format(i, q.flatSeam or -1))
+				for _, g in q.flatSamples or {} do
+					log("[FLAT-S] " .. g)
+				end
+				q.flatSamples = nil
 				ctx.R.info["lineqa" .. i] = q
 				for _, g in q.gapSamples or {} do
 					log("[GAP] " .. g)
@@ -236,9 +241,220 @@ local function lineshot(ctx)
 	ctx.check("line shots staged", count > 0, count)
 end
 
+-- partqa (STAGE=n 이면 그 장만, ROUNDS=k 면 장마다 k판: 물건·장치·출구 자리가 판마다 바뀐다):
+--   부품마다 음파 선이 켜지는가(SonarPartQA). 결함 = noLine(선 없는 부품)·partial(보이는데 안 켜지는 선분)·dynNoLine·untracked·late
+local function partqa(ctx)
+	local ask, check, log = ctx.ask, ctx.check, ctx.log
+	local ps = ctx.readyPlayers(1)
+	local p = ps and ps[1]
+	check("player ready", p ~= nil)
+	if not p then
+		return
+	end
+	local rounds = tonumber(ctx.args.Rounds) or 1
+	local total = {}
+	for _, i in stageList(ctx) do
+		for rd = 1, rounds do
+			Round.startStage(i)
+			ctx.readyPlayers(1)
+			local st = waitClient(ctx, p)
+			freezeMonsters()
+			check(("stage %d r%d client world ready"):format(i, rd), st ~= nil)
+			if not st then
+				continue
+			end
+			local start = Round.info.spawns and Round.info.spawns[1] and Round.info.spawns[1].Position or Vector3.zero
+			ask(p, "partQA", start + Vector3.new(0, 2, 0))
+			local q = nil
+			local t = os.clock()
+			while os.clock() - t < 300 do
+				q = ask(p, "partQAResult")
+				if q then
+					break
+				end
+				task.wait(1)
+			end
+			check(("stage %d r%d part QA finished"):format(i, rd), q ~= nil and q.error == nil, q and q.error)
+			if q and q.counts then
+				local c = q.counts
+				log(("[PARTQA] stage %d r%d buried %d noneShape %d parts %d ok %d covered %d noLine %d partial %d unreached %d meshed %d dyn %d dynNoLine %d dynUnreached %d untracked %d late %d missSegs %d missPieces %d reach %d qa %dms"):format(
+					i, rd, c.buried, c.noneShape, c.parts, c.ok, c.covered, c.noLine, c.partial, c.unreached, c.meshed, c.dyn, c.dynNoLine, c.dynUnreached, c.untracked, c.late, c.missSegs, c.missPieces, c.reachCells, c.ms))
+				for cat, l in q.samples do
+					for _, sline in l do
+						log(("[PARTQA-%s] ch%d r%d %s"):format(cat, i, rd, sline))
+					end
+				end
+				for k, v in c do
+					if k ~= "ms" and k ~= "reachCells" then
+						total[k] = (total[k] or 0) + v
+					end
+				end
+				ctx.R.info[("partqa%d_%d"):format(i, rd)] = c
+			end
+		end
+	end
+	local keys = {}
+	for k in total do
+		table.insert(keys, k)
+	end
+	table.sort(keys)
+	local parts = {}
+	for _, k in keys do
+		table.insert(parts, k .. " " .. total[k])
+	end
+	log("[PARTQA] total " .. table.concat(parts, " "))
+	ctx.R.info.partqaTotal = total
+end
+
+-- zoneshot (STAGE=n, ROUNDS=k): 장마다 구역 곳곳(배회 지점 중 서로 가장 먼 8곳)과 무작위 자리 물건(꽂는 장치·출구·뒤지는 상자·숨는 곳)에서
+--   음파를 쏜 장면. 로그 [SHOT] ch%d-r%d tag name … unixms → 측정 담당이 창을 캡처해 눈으로 검수한다.
+local function zoneshot(ctx)
+	local ask, log = ctx.ask, ctx.log
+	local ps = ctx.readyPlayers(1)
+	local p = ps and ps[1]
+	if not p then
+		return
+	end
+	local rounds = tonumber(ctx.args.Rounds) or 1
+	local count = 0
+	local function shoot(i: number, rd: number, tag: string, name: string, stand: Vector3, look: Vector3)
+		local eye = stand + Vector3.new(0, 1.6, 0)
+		ctx.place(p, stand + Vector3.new(0, 0.5, 0), look)
+		task.wait(0.4)
+		ask(p, "lookAt", { eye, look })
+		local s0 = ask(p, "stats")
+		local okAll = true
+		for k = 1, 2 do
+			ask(p, "resetCooldown")
+			okAll = ask(p, "pulseAt", eye) and okAll
+			task.wait(if k == 1 then 2.0 else 1.3)
+		end
+		local s1 = ask(p, "stats")
+		local shown = (s0 and s1) and (s1.lines.shown - s0.lines.shown) or -1
+		log(("[SHOT] ch%d-r%d %s %s eye=%.1f,%.1f,%.1f unixms=%d pulse=%s shown=%d"):format(i, rd, tag, name, eye.X, eye.Y, eye.Z, DateTime.now().UnixTimestampMillis, tostring(okAll), shown))
+		count += 1
+		task.wait(1.2)
+	end
+	for _, i in stageList(ctx) do
+		for rd = 1, rounds do
+			Round.startStage(i)
+			ctx.readyPlayers(1)
+			waitClient(ctx, p)
+			freezeMonsters()
+			local stage = workspace:FindFirstChild("Stage")
+			if not stage then
+				continue
+			end
+			local nodes = (Round.info :: any).nodes or {}
+			local start = Round.info.spawns and Round.info.spawns[1] and Round.info.spawns[1].Position or Vector3.zero
+			local rp = RaycastParams.new()
+			rp.FilterType = Enum.RaycastFilterType.Include
+			rp.FilterDescendantsInstances = { stage }
+			rp.RespectCanCollide = true
+			-- 구역: 시작 자리에서 출발해 이미 고른 곳들에서 가장 먼 배회 지점을 차례로(층 차이는 3배로 친다)
+			local picks: { Vector3 } = {}
+			local function far(n: Vector3): number
+				local best = math.huge
+				for _, q in picks do
+					local d = Vector3.new(n.X - q.X, (n.Y - q.Y) * 3, n.Z - q.Z).Magnitude
+					best = math.min(best, d)
+				end
+				return best
+			end
+			table.insert(picks, start)
+			for _ = 1, 8 do
+				local bn, bd = nil, 0
+				for _, n in nodes do
+					local d = far(n)
+					if d > bd then
+						bn, bd = n, d
+					end
+				end
+				if not bn or bd < 12 then
+					break
+				end
+				table.insert(picks, bn)
+			end
+			for k, n in picks do
+				-- 8방향 중 25스터드 안쪽에서 가장 트인 쪽을 조금 내려다본다
+				local eye = n + Vector3.new(0, 1.6, 0)
+				local bestDir, bestLen = Vector3.new(0, 0, -1), -1
+				for a = 0, 7 do
+					local dir = Vector3.new(math.cos(a * math.pi / 4), 0, math.sin(a * math.pi / 4))
+					local hit = workspace:Raycast(eye, dir * 40, rp)
+					local L = if hit then (hit.Position - eye).Magnitude else 40
+					-- (음파 반경(35) 안에 막는 것이 있는 가장 트인 쪽: 반경보다 훨씬 트인 쪽은 볼 것이 없다)
+					L = if L <= 25 then L else 25 - (L - 25) * 0.6
+					if L > bestLen then
+						bestDir, bestLen = dir, L
+					end
+				end
+				shoot(i, rd, "zone" .. k, ("%.0f,%.0f,%.0f"):format(n.X, n.Y, n.Z), n, eye + bestDir * 12 - Vector3.new(0, 2, 0))
+			end
+			-- 무작위 자리 물건: 꽂는 장치, 출구, 뒤지는 상자 둘, 숨는 곳 하나
+			local objs: { { any } } = {}
+			local obj = stage:FindFirstChild("Objective")
+			local sock = obj and obj:FindFirstChild("Socket", true)
+			if sock then
+				table.insert(objs, { "socket", sock })
+			end
+			local ex = stage:FindFirstChild("Exit", true)
+			if ex then
+				table.insert(objs, { "exit", ex })
+			end
+			local ss = 0
+			for _, m in CollectionService:GetTagged(Config.Tags.SearchSpot) do
+				if m:IsDescendantOf(stage) and ss < 2 then
+					ss += 1
+					table.insert(objs, { "search" .. ss, m })
+				end
+			end
+			for _, m in CollectionService:GetTagged(Config.Tags.HideSpot) do
+				if m:IsDescendantOf(stage) then
+					table.insert(objs, { "hide", m })
+					break
+				end
+			end
+			for _, e in objs do
+				local inst = e[2] :: Instance
+				local at: Vector3, ext: number
+				if inst:IsA("Model") then
+					local cf, sz = inst:GetBoundingBox()
+					at, ext = cf.Position, sz.Magnitude / 2
+				else
+					at, ext = (inst :: BasePart).Position, (inst :: BasePart).Size.Magnitude / 2
+				end
+				local best, bestD = nil, math.huge
+				for _, n in nodes do
+					local d = (Vector3.new(n.X, at.Y, n.Z) - at).Magnitude
+					if d >= 5 and d <= 14 and math.abs(n.Y - at.Y) < 7 then
+						local eye = n + Vector3.new(0, 1.6, 0)
+						local hit = workspace:Raycast(eye, at - eye, rp)
+						local clear = not hit or (hit.Position - at).Magnitude < ext + 1
+						if clear and math.abs(d - 9) < bestD then
+							best, bestD = n, math.abs(d - 9)
+						end
+					end
+				end
+				if best then
+					shoot(i, rd, e[1], inst.Name, best, at)
+				else
+					log(("[SHOT-SKIP] ch%d-r%d %s no view spot"):format(i, rd, e[1]))
+				end
+			end
+		end
+	end
+	ask(p, "lookAt", nil)
+	ctx.check("zone shots staged", count > 0, count)
+end
+
 return function(ctx)
-	if ctx.args.Test == "lineshot" then
+	if ctx.args.Test == "zoneshot" then
+		zoneshot(ctx)
+	elseif ctx.args.Test == "lineshot" then
 		lineshot(ctx)
+	elseif ctx.args.Test == "partqa" then
+		partqa(ctx)
 	else
 		lineqa(ctx)
 	end

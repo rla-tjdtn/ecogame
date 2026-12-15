@@ -43,10 +43,21 @@ World.viewPrev = {} :: { [number]: number }
 World.viewNext = {} :: { [number]: number }
 -- (시험·진단) 정적 선분마다 어느 파트의 선인가, 합친 토막 수, 뺀 잡선 수
 World.SPart = {} :: { BasePart }
+World.statics = {} :: { BasePart }
 World.merged = 0
+World.joined = 0
+World.stubs = 0
 World.isolatedDropped = 0
 World.runCount = 0
 World.BLOCK = 4
+-- 가는 원통(반지름 이하): 보는 쪽마다 바뀌는 실루엣 두 줄 대신 고정 중심선 한 줄(난간·살·가는 관이 멀리서 흐린 겹줄 띠로 보이고 칸마다 끊겼다)
+local THIN = 0.15
+World.THIN = THIN
+-- 가는 막대인가(반지름 THIN 이하, 길이가 반지름의 6배 이상: 버튼·짧은 마개는 아니다)
+local function isRod(sz: Vector3): boolean
+	local r = math.min(sz.Y, sz.Z) / 2
+	return r <= THIN and sz.X >= r * 6
+end
 World.bnx, World.bny, World.bnz = 0, 0, 0
 -- 격자
 World.cs = S.CellSize
@@ -212,7 +223,9 @@ function World.attachCells(mid: Vector3): { number }
 end
 
 -- 가까운 빈 칸이 없을 때: 2칸(최대 4.6스터드) 안, 바깥 방향(out) 쪽 빈 칸 중 가장 가까운 것(거의 같은 거리면 함께)
-function World.attachFar(mid: Vector3, out: Vector3?): { number }
+-- out: 보이는 쪽. Vector3 면 그 방향 쪽 칸만, { n1, n2 }(모서리 두 면 법선)면 두 면 중 하나라도 앞에 있는 칸
+-- (예전에는 두 법선의 합 쪽만 받아, 바닥에 놓인 벽·기둥·턱의 아래 모서리(합 = 옆 - 아래)가 바로 위 칸을 버려 안 켜졌다)
+function World.attachFar(mid: Vector3, out: any): { number }
 	local res = {}
 	local o, cs = World.origin, World.cs
 	local nx, ny, nz = World.nx, World.ny, World.nz
@@ -228,7 +241,13 @@ function World.attachFar(mid: Vector3, out: Vector3?): { number }
 					local c = o + Vector3.new((xx + 0.5) * cs, (yy + 0.5) * cs, (zz + 0.5) * cs)
 					local v = c - mid
 					local d2 = v:Dot(v)
-					if d2 <= best + 1.5 and (not out or v:Dot(out) > 0) then
+					local okSide = true
+					if typeof(out) == "Vector3" then
+						okSide = v:Dot(out) > 0
+					elseif out then
+						okSide = v:Dot(out[1]) > 0.05 or (out[2] ~= nil and v:Dot(out[2]) > 0.05)
+					end
+					if d2 <= best + 1.5 and okSide then
 						table.insert(found, { xx + base + 1, d2 })
 						best = math.min(best, d2)
 					end
@@ -244,12 +263,54 @@ function World.attachFar(mid: Vector3, out: Vector3?): { number }
 	return res
 end
 
+local sightParams = RaycastParams.new()
+sightParams.FilterType = Enum.RaycastFilterType.Include
+function World.attachSight(mid: Vector3, stage: Instance, rad: number?): { number }
+	local R = rad or 3.2
+	local k = math.ceil(R / World.cs)
+	local o, cs = World.origin, World.cs
+	local nx, ny, nz = World.nx, World.ny, World.nz
+	local x, y, z = math.floor((mid.X - o.X) / cs), math.floor((mid.Y - o.Y) / cs), math.floor((mid.Z - o.Z) / cs)
+	local occ = World.occ
+	local cand: { { any } } = {}
+	for zz = math.max(0, z - k), math.min(nz - 1, z + k) do
+		for yy = math.max(0, y - k), math.min(ny - 1, y + k) do
+			local base = nx * (yy + ny * zz)
+			for xx = math.max(0, x - k), math.min(nx - 1, x + k) do
+				if buffer.readu8(occ, xx + base) == 0 then
+					local c = o + Vector3.new((xx + 0.5) * cs, (yy + 0.5) * cs, (zz + 0.5) * cs)
+					local d = (c - mid).Magnitude
+					if d <= R then
+						table.insert(cand, { xx + base + 1, d, c })
+					end
+				end
+			end
+		end
+	end
+	table.sort(cand, function(a, b)
+		return a[2] < b[2]
+	end)
+	sightParams.FilterDescendantsInstances = { stage }
+	for i = 1, math.min(if R > 3.3 then 12 else 6, #cand) do
+		local c = cand[i][3] :: Vector3
+		local v = mid - c
+		local L = v.Magnitude
+		if L < 0.2 or not workspace:Raycast(c, v.Unit * (L - 0.12), sightParams) then
+			return { cand[i][1] :: number }
+		end
+	end
+	return {}
+end
+
 -- 실루엣·움직이는 부품 선 조각이 음파를 받을 칸: 가까운 빈 칸, 없으면 보이는 쪽(out = 조각에서 카메라 쪽) 2칸 안
 -- (예전에는 가까운 칸만 봐서 벽·바닥·다른 소품에 붙은 원통 실루엣 조각이 영영 안 켜져 탱크 윤곽이 군데군데 끊겼다)
 function World.attachView(m: Vector3, out: Vector3?): { number }
 	local c = World.attachCells(m)
 	if #c == 0 then
 		c = World.attachFar(m, out)
+		if #c == 0 and World.stage then
+			c = World.attachSight(m, World.stage :: Instance, 6) -- (드묾: 앞뒤가 막힌 조각)
+		end
 	end
 	return c
 end
@@ -448,6 +509,7 @@ function World.build(stage: Folder)
 			table.insert(World.stageDynamics, p)
 		end
 	end
+	World.statics = statics -- (검사용: 이번 빌드에 들어간 정적 파트)
 
 	-- 격자 범위
 	local bmin = stage:GetAttribute("BoundsMin") :: Vector3?
@@ -480,6 +542,15 @@ function World.build(stage: Folder)
 	for _, p in statics do
 		-- (소품 메시는 상자 크기로 다른 선을 묻지 않게 뺀다: 메시 둘레 상자는 실제 몸보다 훨씬 크다)
 		if Geo.shapeOf(p) == "Mesh" then
+			continue
+		end
+		-- (선 없는 통과 판(물·얇은 깔개: SonarShape None + 부딪히지 않음)은 음파에 안 보이므로 다른 선을 묻지 않는다:
+		--  예전에는 수로 물이 바닥 모서리를 덮어 수로 바닥 윤곽이 통째로 사라졌다)
+		if Geo.shapeOf(p) == "None" and not p.CanCollide then
+			continue
+		end
+		-- (가는 원통(난간 손잡이·기둥 살)은 선이 중심선 한 줄이라 그 안을 묻힌 곳으로 치면 제 선이 지워진다. 가늘어 다른 선을 가릴 일도 없다)
+		if Geo.shapeOf(p) == "Cylinder" and isRod(p.Size) then
 			continue
 		end
 		local cf, sz = p.CFrame, p.Size / 2
@@ -575,13 +646,14 @@ function World.build(stage: Folder)
 	local EPS = 0.08
 	local list = Geo.newList()
 	local SA, SB, SM = World.SA, World.SB, World.SM
-	local SOut: { [number]: Vector3? } = {} -- 선분이 바깥(보이는 쪽)으로 향하는 방향(두 면 법선의 합)
+	local SOut: { [number]: { Vector3 }? } = {} -- 선분 모서리 두 면의 법선(보이는 쪽 판정)
 	local segLen = S.SegmentLength
 	local n = 0
 	-- 모서리 토막(아직 SegmentLength 로 나누기 전): 모은 뒤 겹선을 합치고 떠 있는 잡선을 빼고 나서 나눈다
 	local RA: { Vector3 }, RB: { Vector3 }, RL: { number } = {}, {}, {}
-	local ROut: { Vector3 | false } = {}
+	local ROut: { { Vector3 } | false } = {}
 	local RPart: { BasePart } = {}
+	local RCen: { boolean } = {} -- 가는 막대 중심선(짧아도 잡선으로 빼지 않는다)
 	local nr = 0
 	local MIN_RUN, MIN_CUT = 0.06, 0.25
 	for _, p in statics do
@@ -589,21 +661,48 @@ function World.build(stage: Folder)
 		local hidden = p:GetAttribute("SonarHidden") == true
 		if not hidden and Geo.shapeOf(p) ~= "None" then
 			list.n = 0
-			Geo.staticEdges(p, list)
+			local shp = Geo.shapeOf(p)
+			local c0 -- 이 번호부터는 가는 원통 중심선(묻힌 곳 = 다른 도형 속)
+			if shp == "Cylinder" and isRod(p.Size) then
+				c0 = 1
+				local hx = p.CFrame.XVector * (p.Size.X / 2)
+				list.n = 1
+				list.A[1], list.B[1], list.N1[1], list.N2[1] = p.Position - hx, p.Position + hx, false, false
+			else
+				Geo.staticEdges(p, list)
+				c0 = list.n + 1
+				if shp == "Mesh" then
+					Geo.meshViews(p, function(cf: CFrame, sz: Vector3, ball: boolean, _taper: number?)
+						if not ball and isRod(sz) then
+							local hx = cf.XVector * (sz.X / 2)
+							local k = list.n + 1
+							list.n = k
+							list.A[k], list.B[k], list.N1[k], list.N2[k] = cf.Position - hx, cf.Position + hx, false, false
+						end
+					end)
+				end
+			end
+			-- (얇은 판(투입구·명판처럼 면에 거의 붙은 것)은 판정 간격을 두께에 맞춰 줄인다: 0.08 이면 판 뒤 몸 속을 짚어 선이 지워졌다)
+			local ps = p.Size
+			local eps = math.clamp(math.min(ps.X, ps.Y, ps.Z) * 0.2, 0.004, EPS)
 			for i = 1, list.n do
 				local a, b = list.A[i], list.B[i]
 				local n1, n2 = list.N1[i], list.N2[i]
 				local d = b - a
 				local len = d.Magnitude
+				local center = i >= c0
 				if len > 0.03 then
 					-- 모서리 위 한 점이 보이는가(이음매·묻힌 모서리가 아닌가)
 					local function keepAt(t: number): boolean
+						if center then
+							return not inside(a + d * t)
+						end
 						if not (n1 and n2) then
 							return true
 						end
 						local m = a + d * t
-						local u1 = (n1 :: Vector3) * EPS
-						local u2 = (n2 :: Vector3) * EPS
+						local u1 = (n1 :: Vector3) * eps
+						local u2 = (n2 :: Vector3) * eps
 						if not inside(m + u1 + u2) then
 							-- 한쪽 면이 모서리 너머로 같은 평면으로 이어지면 이음매
 							return not (inside(m + u2 - u1) or inside(m + u1 - u2))
@@ -654,8 +753,9 @@ function World.build(stage: Folder)
 							RA[nr] = a + d * t0
 							RB[nr] = a + d * t1
 							RL[nr] = rl
-							ROut[nr] = if n1 and n2 then (n1 :: Vector3) + (n2 :: Vector3) else false
+							ROut[nr] = if n1 and n2 then { n1 :: Vector3, n2 :: Vector3 } else false
 							RPart[nr] = p
+							RCen[nr] = center
 						end
 					end
 					if #runs == 0 then
@@ -697,7 +797,9 @@ function World.build(stage: Folder)
 			if shape == "Mesh" then
 				local first = #World.viewParts + 1
 				Geo.meshViews(p, function(cf: CFrame, sz: Vector3, ball: boolean, taper: number?)
-					addView(cf, sz, ball, taper, {}) -- (항목마다 새 키)
+					if ball or not isRod(sz) then
+						addView(cf, sz, ball, taper, {}) -- (항목마다 새 키)
+					end
 				end)
 				-- 이어진 관: 같은 소품의 원통·원뿔대 항목 둘이 끝을 맞대고(0.03 안) 그 끝 반지름이 같으면 잇는다
 				-- (m.tube 는 마디마다 원통 하나씩, 회전체는 구간마다 원뿔대 하나씩 넣는다). 한 끝에 이웃이 하나일 때만.
@@ -758,7 +860,7 @@ function World.build(stage: Folder)
 						end
 					end
 				end
-			elseif Geo.hasViewEdges(p) then
+			elseif Geo.hasViewEdges(p) and not (shape == "Cylinder" and isRod(p.Size)) then
 				addView(p.CFrame, p.Size, shape == "Ball", nil, nil)
 			end
 		end
@@ -792,8 +894,9 @@ function World.build(stage: Folder)
 		return x < y
 	end)
 	local PA: { Vector3 }, PB: { Vector3 }, PU: { Vector3 }, PL: { number } = {}, {}, {}, {}
-	local POut: { Vector3 | false } = {}
+	local POut: { { Vector3 } | false } = {}
 	local PPart: { BasePart } = {}
+	local PCen: { boolean } = {}
 	local np = 0
 	local pbk: { [number]: { number } } = {}
 	local stamp: { number } = {}
@@ -811,9 +914,9 @@ function World.build(stage: Folder)
 			end
 		end
 	end
-	local function addPiece(a: Vector3, b: Vector3, u: Vector3, L: number, out: Vector3 | false, part: BasePart)
+	local function addPiece(a: Vector3, b: Vector3, u: Vector3, L: number, out: { Vector3 } | false, part: BasePart, cen: boolean)
 		np += 1
-		PA[np], PB[np], PU[np], PL[np], POut[np], PPart[np] = a, b, u, L, out, part
+		PA[np], PB[np], PU[np], PL[np], POut[np], PPart[np], PCen[np] = a, b, u, L, out, part, cen
 		stamp[np] = 0
 		local id = np
 		eachBucket(a, b, 0, function(k: number)
@@ -857,7 +960,7 @@ function World.build(stage: Folder)
 			end
 		end)
 		if #cover == 0 then
-			addPiece(a, b, u, L, ROut[r], RPart[r])
+			addPiece(a, b, u, L, ROut[r], RPart[r], RCen[r])
 		else
 			merged += 1
 			table.sort(cover, function(x, y)
@@ -867,7 +970,7 @@ function World.build(stage: Folder)
 			local pos = 0
 			local function keep(t0: number, t1: number)
 				if t1 - t0 > KEEP_MIN then
-					addPiece(a + u * t0, a + u * t1, u, t1 - t0, ROut[r], RPart[r])
+					addPiece(a + u * t0, a + u * t1, u, t1 - t0, ROut[r], RPart[r], RCen[r])
 				end
 			end
 			for _, c in cover do
@@ -884,6 +987,168 @@ function World.build(stage: Folder)
 			yieldSometimes()
 		end
 	end
+	-- ── 같은 직선 위 이웃 토막 잇기 ──
+	-- 칸마다 나뉜 상자(바닥 판·벽 덩어리·통로 판)의 같은 가장자리는 토막마다 끝이 조금씩 어긋나거나(0.06 안) 이음매에서 끊겨(0.3 안: 난간 손잡이는 칸 끝 기둥에서 0.24 비어 있다)
+	-- 톱니처럼 보였다: 같은 방향이고 거의 같은 직선(가장 긴 토막의 직선에서 0.1 안)이며 끝이 맞닿는 토막들을 한 줄로 잇는다.
+	-- 이은 뒤 그 줄 위에 두 끝이 다 얹힌 짧은 턱 선(0.2 미만, 어긋난 두 토막 사이 계단)은 뺀다.
+	local JOIN_GAP, JOIN_PERP, JOIN_COS, REF_PERP, STUB = 0.3, 0.06, 0.9995, 0.1, 0.2
+	local uf = table.create(np)
+	for q = 1, np do
+		uf[q] = q
+	end
+	local function root(q: number): number
+		while uf[q] ~= q do
+			uf[q] = uf[uf[q]]
+			q = uf[q]
+		end
+		return q
+	end
+	for q = 1, np do
+		local a, u, L = PA[q], PU[q], PL[q]
+		for e = 0, 1 do
+			local E = if e == 0 then a else PB[q]
+			stampN += 1
+			eachBucket(E, E, JOIN_GAP, function(k: number)
+				local l = pbk[k]
+				if not l then
+					return
+				end
+				for _, r in l do
+					if r ~= q and stamp[r] ~= stampN then
+						stamp[r] = stampN
+						if math.abs(u:Dot(PU[r])) > JOIN_COS then
+							local va, vb = PA[r] - a, PB[r] - a
+							local ta, tb = va:Dot(u), vb:Dot(u)
+							if (va - u * ta).Magnitude < JOIN_PERP and (vb - u * tb).Magnitude < JOIN_PERP then
+								local lo, hi = math.min(ta, tb), math.max(ta, tb)
+								-- (구간 [lo,hi] 와 [0,L] 사이 틈이 JOIN_GAP 이하)
+								if lo <= L + JOIN_GAP and hi >= -JOIN_GAP then
+									local x, y = root(q), root(r)
+									if x ~= y then
+										uf[x] = y
+									end
+								end
+							end
+						end
+					end
+				end
+			end)
+		end
+		if q % 300 == 0 then
+			yieldSometimes()
+		end
+	end
+	local groups: { [number]: { number } } = {}
+	for q = 1, np do
+		local g = root(q)
+		local l = groups[g]
+		if l then
+			table.insert(l, q)
+		else
+			groups[g] = { q }
+		end
+	end
+	local NA: { Vector3 }, NB: { Vector3 }, NU: { Vector3 }, NL: { number } = {}, {}, {}, {}
+	local NOut: { { Vector3 } | false } = {}
+	local NPart: { BasePart } = {}
+	local NCen: { boolean } = {}
+	local nn = 0
+	local joined = 0
+	local function emit(a: Vector3, b: Vector3, out: { Vector3 } | false, part: BasePart, cen: boolean)
+		local L = (b - a).Magnitude
+		if L > 1e-3 then
+			nn += 1
+			NA[nn], NB[nn], NU[nn], NL[nn], NOut[nn], NPart[nn], NCen[nn] = a, b, (b - a) / L, L, out, part, cen
+		end
+	end
+	for _, l in groups do
+		if #l == 1 then
+			local q = l[1]
+			emit(PA[q], PB[q], POut[q], PPart[q], PCen[q])
+			continue
+		end
+		-- 기준 = 가장 긴 토막의 직선. 그 직선에서 먼(REF_PERP 넘게) 토막은 따로 둔다
+		local ref = l[1]
+		for _, q in l do
+			if PL[q] > PL[ref] then
+				ref = q
+			end
+		end
+		local a, u = PA[ref], PU[ref]
+		local iv: { { any } } = {}
+		for _, q in l do
+			local va, vb = PA[q] - a, PB[q] - a
+			local ta, tb = va:Dot(u), vb:Dot(u)
+			if (va - u * ta).Magnitude < REF_PERP and (vb - u * tb).Magnitude < REF_PERP then
+				table.insert(iv, { math.min(ta, tb), math.max(ta, tb), q })
+			else
+				emit(PA[q], PB[q], POut[q], PPart[q], PCen[q])
+			end
+		end
+		table.sort(iv, function(x, y)
+			return x[1] < y[1]
+		end)
+		local s0, s1, sq = iv[1][1], iv[1][2], iv[1][3]
+		local cnt = 1
+		for k = 2, #iv do
+			local x = iv[k]
+			if x[1] <= s1 + JOIN_GAP then
+				if x[2] > s1 then
+					s1 = x[2]
+				end
+				if PL[x[3]] > PL[sq] then
+					sq = x[3]
+				end
+				cnt += 1
+			else
+				emit(a + u * s0, a + u * s1, POut[sq], PPart[sq], PCen[sq])
+				joined += cnt - 1
+				s0, s1, sq, cnt = x[1], x[2], x[3], 1
+			end
+		end
+		emit(a + u * s0, a + u * s1, POut[sq], PPart[sq], PCen[sq])
+		joined += cnt - 1
+	end
+	-- 새 토막으로 바꾸고 버킷을 다시 만든다
+	PA, PB, PU, PL, POut, PPart, PCen, np = NA, NB, NU, NL, NOut, NPart, NCen, nn
+	pbk = {}
+	stamp = table.create(np, 0)
+	stampN = 0
+	for q = 1, np do
+		eachBucket(PA[q], PB[q], 0, function(k: number)
+			local l = pbk[k]
+			if l then
+				table.insert(l, q)
+			else
+				pbk[k] = { q }
+			end
+		end)
+	end
+	-- 줄 위 턱 선: 짧고(STUB 미만) 두 끝이 모두 다른 한 토막 위(0.07 안)에 있으면 뺀다
+	local stub: { [number]: boolean } = {}
+	local function onPiece(p: Vector3, r: number): boolean
+		local t = math.clamp((p - PA[r]):Dot(PU[r]), 0, PL[r])
+		return (p - (PA[r] + PU[r] * t)).Magnitude < 0.07
+	end
+	local stubs = 0
+	for q = 1, np do
+		if PL[q] < STUB then
+			local a, b = PA[q], PB[q]
+			local l = pbk[vkey(a.X // MB, a.Y // MB, a.Z // MB)]
+			if l then
+				for _, r in l do
+					if r ~= q and PL[r] > PL[q] * 2 and math.abs(PU[q]:Dot(PU[r])) < 0.9 and onPiece(a, r) and onPiece(b, r) then
+						stub[q] = true
+						stubs += 1
+						break
+					end
+				end
+			end
+		end
+	end
+	World.joined = joined
+	World.stubs = stubs
+
 	-- ── 떠 있는 잡선 빼기 ──
 	-- 짧은데(ISO_LEN 미만) 양 끝 어디에도 다른 선이 닿지 않는 토막(묻힌 선 자르기에 남은 부스러기·메시 선 부스러기)
 	local ISO_LEN, ISO_TOUCH = 0.5, 0.1
@@ -924,9 +1189,36 @@ function World.build(stage: Folder)
 	local isolated = 0
 	World.SPart = {}
 	local SPart = World.SPart
+	-- (잡선으로 빼면 부품에 선이 하나도 안 남는 경우(투입구·명판처럼 작은 부품)는 그 부품의 가장 긴 토막 하나를 남긴다)
+	local isoFlag: { [number]: boolean } = {}
+	local keptOf: { [BasePart]: number } = {}
+	local bestIso: { [BasePart]: number } = {}
+	for q = 1, np do
+		if stub[q] then
+			continue
+		end
+		if PL[q] < ISO_LEN and not PCen[q] and not touches(PA[q], q) and not touches(PB[q], q) then
+			isoFlag[q] = true
+			local pt = PPart[q]
+			local b = bestIso[pt]
+			if not b or PL[q] > PL[b] then
+				bestIso[pt] = q
+			end
+		else
+			keptOf[PPart[q]] = (keptOf[PPart[q]] or 0) + 1
+		end
+	end
+	for pt, q in bestIso do
+		if not keptOf[pt] then
+			isoFlag[q] = nil
+		end
+	end
 	for q = 1, np do
 		local L = PL[q]
-		if L < ISO_LEN and not touches(PA[q], q) and not touches(PB[q], q) then
+		if stub[q] then
+			continue
+		end
+		if isoFlag[q] then
 			isolated += 1
 			continue
 		end
@@ -948,6 +1240,7 @@ function World.build(stage: Folder)
 			yieldSometimes()
 		end
 	end
+	World.SOut = SOut -- (검사용)
 	World.merged = merged
 	World.isolatedDropped = isolated
 	World.runCount = nr
@@ -960,7 +1253,22 @@ function World.build(stage: Folder)
 		if #cells == 0 then
 			-- 가까운 빈 칸이 없는 모서리(벽·천장 모서리 등)는 선이 영영 켜지지 않아 끊겨 보였다:
 			-- 조금 더 멀리(2칸) 보이는 쪽(바깥 방향)의 빈 칸 중 가장 가까운 것에 붙인다(벽 너머 칸에는 붙이지 않는다)
-			cells = World.attachFar(SM[s], SOut[s])
+			-- (모서리 두 면 중 다른 도형에 덮인 면(바닥에 놓인 아래 면 등)은 빼고, 드러난 면 앞쪽 칸만: 바닥 밑 빈 칸에 붙으면 아무도 못 켠다)
+			local out = SOut[s]
+			if out then
+				local m, n1, n2 = SM[s], out[1], out[2]
+				local e1 = not inside(m + n1 * 0.25 - n2 * 0.25)
+				local e2 = not inside(m + n2 * 0.25 - n1 * 0.25)
+				if e1 ~= e2 then
+										out = { if e1 then n1 else n2 }
+				end
+			end
+			cells = World.attachFar(SM[s], out)
+			if #cells == 0 then
+				-- 그래도 없으면: 3.2 안 빈 칸 중 그 칸 가운데에서 선분 가운데까지 실제로 가리는 것이 없는 가장 가까운 칸
+				-- (주차 턱처럼 앞뒤가 다른 물건에 막힌 모서리도 비스듬히 보이는 칸에서 켜진다)
+				cells = World.attachSight(SM[s], stage)
+			end
 			if #cells == 0 then
 				World.unattached += 1
 			end

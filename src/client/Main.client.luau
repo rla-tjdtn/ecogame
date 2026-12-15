@@ -1238,6 +1238,17 @@ task.spawn(function()
 		elseif cmd == "pulseRemote" then
 			-- (시험) 팀원 음파처럼(내 음파가 아니라 풀이 가득 차면 새 선을 빼먹는다): 선 풀 부족(dropped) 측정
 			return Pulses.start(arg :: Vector3, nil, false)
+		elseif cmd == "partQA" then
+			-- (시험) 부품마다 음파 선이 켜지는가(SonarPartQA). arg = 음파가 퍼지기 시작할 자리
+			local PQ = require(script.Parent:WaitForChild("SonarPartQA")) :: any
+			PQ.result = nil
+			task.spawn(function()
+				local ok, r = pcall(PQ.run, arg :: Vector3)
+				PQ.result = if ok then r else { error = tostring(r) }
+			end)
+			return true
+		elseif cmd == "partQAResult" then
+			return (require(script.Parent:WaitForChild("SonarPartQA")) :: any).result
 		elseif cmd == "lineQAResult" then
 			return (require(script.Parent:WaitForChild("SonarQA")) :: any).result
 		elseif cmd == "setMode" then

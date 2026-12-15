@@ -284,6 +284,15 @@ local function buildLayout(layout: any, label: string, stageId: number?)
 		end
 		Objective.build(folder, if label ~= "lobby" then layout else nil, info, if label ~= "lobby" then stageId else nil, avoid)
 	end
+	-- (파트 수는 홈 소품·장치·물건까지 다 넣은 뒤에 다시 센다: 클라이언트는 이 수만큼 받은 뒤 음파 선을 만든다.
+	--  예전에는 그 전에 세어, 덜 받은 채로 만들면 물건·장치 일부가 음파에 안 나왔다)
+	count = 0
+	for _, d in folder:GetDescendants() do
+		if d:IsA("BasePart") then
+			count += 1
+		end
+	end
+	folder:SetAttribute("PartCount", count)
 	folder.Parent = workspace
 	stageFolder = folder
 	Round.info = info

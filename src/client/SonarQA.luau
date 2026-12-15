@@ -266,7 +266,48 @@ function QA.run(): { [string]: any }
 			end
 		end
 	end
+	-- flatSeam: 평평한 바닥·천장 한가운데를 가로지르는 선(같은 높이로 이어진 바닥 이음·줄눈). 양옆 0.3 모두 같은 높이 면이고 선 위(바닥)·아래(천장)가 비었으면 센다
+	local flatSeam = 0
+	local flatSamples = {}
+	local rp = RaycastParams.new()
+	rp.FilterType = Enum.RaycastFilterType.Exclude
+	local ex = {}
+	for _, pl in game:GetService("Players"):GetPlayers() do
+		if pl.Character then
+			table.insert(ex, pl.Character)
+		end
+	end
+	rp.FilterDescendantsInstances = ex
+	local UP = Vector3.yAxis
+	for i = 1, n do
+		local a, b = SA[i], SB[i]
+		local d = b - a
+		local L = d.Magnitude
+		if L > 0.3 and math.abs(d.Y) < 0.01 * L then
+			local m = (a + b) / 2
+			local p = Vector3.new(-d.Z, 0, d.X).Unit
+			for _, sg in { 1, -1 } do
+				local up = UP * sg
+				local function face(q: Vector3): boolean
+					local h = workspace:Raycast(q + up * 0.2, -up * 0.4, rp)
+					return h ~= nil and math.abs(h.Position.Y - m.Y) < 0.03 and h.Normal:Dot(up) > 0.99
+				end
+				if face(m + p * 0.3) and face(m - p * 0.3) and not workspace:Raycast(m + up * 0.02, up * 0.3, rp) then
+					flatSeam += 1
+					if #flatSamples < 12 then
+						table.insert(flatSamples, string.format("%s %.1f,%.1f,%.1f len %.1f part %s", if sg > 0 then "floor" else "ceil", m.X, m.Y, m.Z, L, World.SPart and World.SPart[i] and World.SPart[i]:GetFullName() or "?"))
+					end
+					break
+				end
+			end
+		end
+		if i % 4000 == 0 then
+			task.wait()
+		end
+	end
 	return {
+		flatSeam = flatSeam,
+		flatSamples = flatSamples,
 		segs = n,
 		dupes = dupes,
 		dupLen = math.floor(dupLen * 10 + 0.5) / 10,

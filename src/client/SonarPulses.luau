@@ -650,7 +650,11 @@ local function expand(p: Pulse, limitD: number, budget: number): number
 end
 
 local function reveal(p: Pulse, id: number, arrival: number, now: number)
-	local peak = 1 - (1 - S.FarLevel) * math.clamp(arrival / S.Radius, 0, 1)
+	-- 밝기는 쏜 자리에서 선까지 곧은 거리로(한 줄 안에서 매끈하게 어두워진다). 예전에는 벽을 돌아가는 경로 거리(arrival)라
+	-- 이웃 조각이 다른 칸에 붙어 경로가 다르면 한 줄(난간 등)의 밝기가 조각마다 들쭉날쭉했다. (나타나는 때는 그대로 arrival)
+	local m = if id > 0 then World.SM[id] else p.dynM[-id]
+	local straight = if m then math.min(arrival, (m - p.origin).Magnitude) else arrival
+	local peak = 1 - (1 - S.FarLevel) * math.clamp(straight / S.Radius, 0, 1)
 	Lines.force = p.own
 	if id > 0 then
 		Lines.show(World.SA[id], World.SB[id], now, peak, id, p.cam, false)
