@@ -278,6 +278,9 @@ function QA.run(): { [string]: any }
 		end
 	end
 	rp.FilterDescendantsInstances = ex
+	local op = OverlapParams.new()
+	op.FilterType = Enum.RaycastFilterType.Exclude
+	op.FilterDescendantsInstances = ex
 	local UP = Vector3.yAxis
 	for i = 1, n do
 		local a, b = SA[i], SB[i]
@@ -292,7 +295,12 @@ function QA.run(): { [string]: any }
 					local h = workspace:Raycast(q + up * 0.2, -up * 0.4, rp)
 					return h ~= nil and math.abs(h.Position.Y - m.Y) < 0.03 and h.Normal:Dot(up) > 0.99
 				end
-				if face(m + p * 0.3) and face(m - p * 0.3) and not workspace:Raycast(m + up * 0.02, up * 0.3, rp) then
+				local function open(q: Vector3): boolean
+					-- (빛줄기는 파트 속에서 시작하면 그 파트를 못 맞히므로, 시작점이 파트 속인지 따로 본다)
+					return workspace:Raycast(q + up * 0.02, up * 1.0, rp) == nil
+						and #workspace:GetPartBoundsInBox(CFrame.new(q + up * 0.1), Vector3.one * 0.05, op) == 0
+				end
+				if face(m + p * 0.3) and face(m - p * 0.3) and open(m) and open(m + p * 0.3) and open(m - p * 0.3) and open(m + p * 1.2) and open(m - p * 1.2) and workspace:Raycast(m + up * 0.02, up * 40, rp) ~= nil then -- (지붕 위처럼 맵 밖 면은 뺀다)
 					flatSeam += 1
 					if #flatSamples < 12 then
 						table.insert(flatSamples, string.format("%s %.1f,%.1f,%.1f len %.1f part %s", if sg > 0 then "floor" else "ceil", m.X, m.Y, m.Z, L, World.SPart and World.SPart[i] and World.SPart[i]:GetFullName() or "?"))
