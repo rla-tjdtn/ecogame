@@ -5,3 +5,6 @@
 art/creatures/source/game/out/
 art/creatures/source/game/node_modules/
 art/creatures/source/set4/out/
+
+# CC0 원본(쓰지 않는 것은 커밋하지 않는다: art/props/cc0/CREDITS.md)
+art/props/cc0/kenney-factory/

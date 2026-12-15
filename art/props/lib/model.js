@@ -101,6 +101,22 @@ class Model {
   cushion(c, s, rad, o = {}) { return this._prim({ k: 'cushion', c, s, rad, o }); }
   // 몸 없는 장식 선(이음매·글자·홈)
   line(pts, o = {}) { return this._prim({ k: 'line', pts, o: { ...o, solid: false } }); }
+  // 외부 CC0 모델(glb): file = art/props/cc0 아래 경로. o.fit = [sx, sy, sz] 면 그 크기로 늘리고 바닥 가운데를 원점에,
+  //   o.crease = 꺾임선 각(도, 기본 40), o.skip = (a, b) => true 면 그 선 빼기. 몸은 모델 삼각형 그대로, 선은 테두리·꺾임 모서리
+  mesh(file, o = {}) {
+    const G = require('./glb.js'); const path = require('path');
+    const g = G.readGLB(path.join(__dirname, '..', 'cc0', file));
+    const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+    for (const t of g.tris) for (const q of t) for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], q[k]); mx[k] = Math.max(mx[k], q[k]); }
+    const sc = [1, 1, 1], c = [(mn[0] + mx[0]) / 2, mn[1], (mn[2] + mx[2]) / 2];
+    if (o.fit) for (let k = 0; k < 3; k++) sc[k] = o.fit[k] / Math.max(1e-6, mx[k] - mn[k]);
+    else if (o.scale) for (let k = 0; k < 3; k++) sc[k] = Array.isArray(o.scale) ? o.scale[k] : o.scale;
+    const tf = (q) => [(q[0] - c[0]) * sc[0], (q[1] - c[1]) * sc[1], (q[2] - c[2]) * sc[2]];
+    const tris = g.tris.map(t => t.map(tf));
+    const lines = G.creaseEdges(tris, o.crease ?? 40).filter(([a, b]) => !(o.skip && o.skip(a, b)));
+    const lo = [0, 1, 2].map(k => (mn[k] - c[k]) * sc[k]), hi = [0, 1, 2].map(k => (mx[k] - c[k]) * sc[k]);
+    return this._prim({ k: 'mesh', tris, lines, lo, hi, o });
+  }
   // 몸만(선 없음) 이나 선만인 것은 o.lines = 'none' / o.solid = false
 
   // ── 빌드 ──
@@ -253,6 +269,7 @@ function emit(p, tri, seg, view) {
     for (const rr of (o.ringsAt || [p.R - p.r, p.R + p.r])) { const k = ringSeg(rr); let prev = null; for (let i = 0; i <= k; i++) { const a = i / k * Math.PI * 2; const q = add(p.c, mulv(add(mulv(u, Math.cos(a)), mulv(w, Math.sin(a))), rr)); if (prev) addSeg(prev, q); prev = q; } }
     return;
   }
+  if (p.k === 'mesh') { for (const t of p.tris) tri.push(t.map(q => X.p(q))); if (o.lines !== 'none') for (const [a, b] of p.lines) addSeg(a, b); return; }
   if (p.k === 'line') { for (let i = 0; i + 1 < p.pts.length; i++) addSeg(p.pts[i], p.pts[i + 1]); if (o.closed) addSeg(p.pts[p.pts.length - 1], p.pts[0]); return; }
 }
 function scaleOf(X, v) { return len(X.v(v)); }
@@ -299,9 +316,14 @@ function inside(p, w) {
   if (p.k === 'lathe') { const q = locScaled(p, w); const c0 = o.at || [0, 0, 0]; const y = q[1] - c0[1], rr = Math.hypot(q[0] - c0[0], q[2] - c0[2]); const pr = p.profile; for (let i = 0; i + 1 < pr.length; i++) { const a = pr[i], b = pr[i + 1]; if ((y - a[1]) * (y - b[1]) <= 0 && a[1] !== b[1]) { const t = (y - a[1]) / (b[1] - a[1]); const r = a[0] + (b[0] - a[0]) * t; if (rr < r - e && y > pr[0][1] + e && y < pr[pr.length - 1][1] - e) return true; } } return false; }
   if (p.k === 'extrude') { const q = locScaled(p, w); const z0 = o.z0 ?? -p.depth / 2; if (q[2] <= z0 + e || q[2] >= z0 + p.depth - e) return false; if (!pointInPoly(q[0], q[1], p.poly)) return false; // 테두리에서 e 안쪽
     for (const [dx, dy] of [[e, 0], [-e, 0], [0, e], [0, -e]]) if (!pointInPoly(q[0] + dx, q[1] + dy, p.poly)) return false; return true; }
+  if (p.k === 'mesh') { // 안쪽 = 상자 범위 안 + 세 축 광선이 모두 홀수 번 면을 지남(작은 모델이라 그냥 센다)
+    const q = locScaled(p, w); for (let k = 0; k < 3; k++) if (q[k] < p.lo[k] + e || q[k] > p.hi[k] - e) return false;
+    for (const dir of [[1, 0.0013, 0.0007], [0.0011, 1, 0.0009], [0.0007, 0.0012, 1]]) { let n = 0; for (const t of p.tris) if (rayTri(q, dir, t)) n++; if (n % 2 === 0) return false; }
+    return true; }
   if (p.k === 'torus') { const q = locScaled(p, w); const ax = norm(p.axis); const d = sub(q, p.c); const h = dot(d, ax); const radial = len(sub(d, mulv(ax, h))); return Math.hypot(radial - p.R, h) < p.r - e; }
   return false;
 }
+function rayTri(o, d, t) { const e1 = sub(t[1], t[0]), e2 = sub(t[2], t[0]); const h = cross(d, e2); const a = dot(e1, h); if (Math.abs(a) < 1e-12) return false; const f = 1 / a, s = sub(o, t[0]); const u = f * dot(s, h); if (u < 0 || u > 1) return false; const qq = cross(s, e1); const v = f * dot(d, qq); if (v < 0 || u + v > 1) return false; return f * dot(e2, qq) > 1e-9; }
 // 축척 포함 변환의 역: 정규 직교가 아닐 수 있어 3x3 역행렬로
 function locScaled(p, w) {
   const m = p.xf.m; const a = [m[0], m[3], m[6]], b = [m[1], m[4], m[7]], c = [m[2], m[5], m[8]];
