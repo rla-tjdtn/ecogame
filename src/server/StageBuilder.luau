@@ -205,10 +205,24 @@ local function buildGrid(layout: Layout, parent: Instance?, name: string, fl: Fl
 		end
 		return rects
 	end
-	local function rectSpan(r: { number }, y0: number, y1: number, opts: Kit.Opts?)
+	-- 건축 디테일 선(Shared/SonarTrim): 장 번호(ExitStyle = 챕터 번호)마다 그 장소의 마감(걸레받이·줄눈·패널 이음 …)
+	local trimId = tostring(layout.ExitStyle or "")
+	-- (ServerStorage 속성 SonarTrimOff = true 면 끈다: 전/후 비교용)
+	local trimOff = (game:GetService("ServerStorage") :: any):GetAttribute("SonarTrimOff") == true
+	local function trim(p: BasePart, kind: string, extra: string?)
+		if trimOff then
+			return
+		end
+		p:SetAttribute("SonarTrim", kind .. ":" .. trimId .. (if extra then ":" .. extra else ""))
+	end
+	local function rectSpan(r: { number }, y0: number, y1: number, opts: Kit.Opts?, trimKind: string?)
 		local lo = Vector3.new((r[1] - 1) * T, y0, (r[2] - 1) * T)
 		local hi = Vector3.new(r[3] * T, y1, r[4] * T)
-		return Kit.span(geo, lo, hi, opts)
+		local p = Kit.span(geo, lo, hi, opts)
+		if trimKind then
+			trim(p, trimKind)
+		end
+		return p
 	end
 
 	-- 벽 덩어리, 위층 바닥(벽 아래 포함), 아래층 바닥, 천장
@@ -218,31 +232,31 @@ local function buildGrid(layout: Layout, parent: Instance?, name: string, fl: Fl
 	-- (겹쳐 쌓은 2층: 바닥은 1층을 지을 때 층 사이 판으로 이미 깔았다)
 	for _, top in if below then {} else { 0, UP / 2, UP } do
 		for _, r in merge(function(i, j) return not isPit(i, j) and not isWall(i, j) and base(i, j) == top end) do
-			rectSpan(r, BOTTOM, top, { name = if top == UP then "UpperFloor" else "Floor" })
+			rectSpan(r, BOTTOM, top, { name = if top == UP then "UpperFloor" else "Floor" }, "floor")
 		end
 	end
 	if not below then
 		for _, r in merge(function(i, j) return isWall(i, j) end) do
-			rectSpan(r, BOTTOM, 0, { name = "Floor" })
+			rectSpan(r, BOTTOM, 0, { name = "WallBase" }) -- (벽 아래 바닥: 윗면이 벽에 덮여 보이지 않는다)
 		end
 		for _, r in merge(function(i, j) return isPit(i, j) end) do
-			rectSpan(r, BOTTOM, PIT_Y, { name = "PitFloor" })
+			rectSpan(r, BOTTOM, PIT_Y, { name = "PitFloor" }, "floor")
 		end
 	end
 	if above then
 		-- 겹쳐 쌓은 1층: 천장 = 층 사이 판(1층 천장 H ~ 2층 바닥 UP). 계단 위(2층 격자의 o)와
 		-- 두 층 높이 공간(2층 격자의 _: 체육관·상영관·안뜰·하역장처럼 2층이 없고 지붕까지 트인 곳)만 뚫는다
 		for _, r in merge(function(i, j) local u = rowAt(above, i, j) return u ~= "o" and u ~= "_" end) do
-			rectSpan(r, H, UP, { name = "UpperFloor" })
+			rectSpan(r, H, UP, { name = "UpperFloor" }, "slab")
 		end
 	elseif below then
-		Kit.span(geo, Vector3.new(0, Y0 + H, 0), Vector3.new(nx * T, Y0 + H + 2, nz * T), { name = "Ceiling" })
+		trim(Kit.span(geo, Vector3.new(0, Y0 + H, 0), Vector3.new(nx * T, Y0 + H + 2, nz * T), { name = "Ceiling" }), "ceil")
 	elseif hasUpper then
 		-- 1층 천장(1층·구덩이 칸 위만) + 맨 위 천장(2층과 계단실 위)
 		for _, r in merge(function(i, j) return not isWall(i, j) and not isFlight(i, j) and not isUpper(i, j) end) do
-			rectSpan(r, H, H + 2, { name = "Ceiling" })
+			rectSpan(r, H, H + 2, { name = "Ceiling" }, "ceil")
 		end
-		Kit.span(geo, Vector3.new(0, TOP, 0), Vector3.new(nx * T, TOP + 2, nz * T), { name = "Ceiling" })
+		trim(Kit.span(geo, Vector3.new(0, TOP, 0), Vector3.new(nx * T, TOP + 2, nz * T), { name = "Ceiling" }), "ceil")
 	elseif (layout :: any).OpenSky then
 		-- 하늘이 트인 바깥(layout.OpenSky: 타일 직사각형 {i0, j0, i1, j1} 목록, 1부터) 위에는 천장을 두지 않는다
 		local sky = (layout :: any).OpenSky :: { { number } }
@@ -255,10 +269,10 @@ local function buildGrid(layout: Layout, parent: Instance?, name: string, fl: Fl
 			return false
 		end
 		for _, r in merge(function(i, j) return not inSky(i, j) end) do
-			rectSpan(r, H, H + 2, { name = "Ceiling" })
+			rectSpan(r, H, H + 2, { name = "Ceiling" }, "ceil")
 		end
 	else
-		Kit.span(geo, Vector3.new(0, H, 0), Vector3.new(nx * T, H + 2, nz * T), { name = "Ceiling" })
+		trim(Kit.span(geo, Vector3.new(0, H, 0), Vector3.new(nx * T, H + 2, nz * T), { name = "Ceiling" }), "ceil")
 	end
 
 	local dirs = {
@@ -423,6 +437,7 @@ local function buildGrid(layout: Layout, parent: Instance?, name: string, fl: Fl
 		PIT_Y = PIT_Y,
 		info = info,
 		hash = hash,
+		trim = trim, -- 건축 디테일 선 붙이기(파트, 종류): 소품 함수가 기둥·벽 조각에 쓴다(Shared/SonarTrim)
 		-- 이 칸의 천장 높이(바닥 기준): 2층 격자가 _(두 층 높이 공간)이면 지붕까지(UP + 2층 높이), 아니면 이 층 천장 H
 		ceilAt = function(i: number, j: number): number
 			if above and rowAt(above, i, j) == "_" then
@@ -431,6 +446,52 @@ local function buildGrid(layout: Layout, parent: Instance?, name: string, fl: Fl
 			return H
 		end,
 	}
+
+	-- ── 난간 모으기: 칸마다 따로 지으면 칸 이음매마다 0.6 틈·기둥 겹침이 생겨 가장자리가 톱니처럼 보였다(사용자 스크린샷 2층 통로).
+	-- 같은 직선 위(방향·가로 좌표·높이가 같은) 수평 난간 조각을 모아 이어진 것(틈 0.7 이하)을 긴 난간 하나로 짓는다.
+	type Rail = { a: Vector3, b: Vector3 }
+	local rails: { Rail } = {}
+	local function addRail(a: Vector3, b: Vector3)
+		table.insert(rails, { a = a, b = b })
+	end
+	local function flushRails()
+		local lines: { [string]: { { number } } } = {}
+		local meta: { [string]: { axis: string, y: number, k: number } } = {}
+		for _, r in rails do
+			local dx, dz = math.abs(r.b.X - r.a.X), math.abs(r.b.Z - r.a.Z)
+			local axis = if dx >= dz then "x" else "z"
+			local k = if axis == "x" then r.a.Z else r.a.X
+			local t0 = if axis == "x" then math.min(r.a.X, r.b.X) else math.min(r.a.Z, r.b.Z)
+			local t1 = if axis == "x" then math.max(r.a.X, r.b.X) else math.max(r.a.Z, r.b.Z)
+			local key = axis .. "|" .. math.round(k * 100) .. "|" .. math.round(r.a.Y * 100)
+			lines[key] = lines[key] or {}
+			meta[key] = { axis = axis, y = r.a.Y, k = k }
+			table.insert(lines[key], { t0, t1 })
+		end
+		for key, segs in lines do
+			table.sort(segs, function(u, v)
+				return u[1] < v[1]
+			end)
+			local m = meta[key]
+			local function emit(t0: number, t1: number)
+				local a = if m.axis == "x" then Vector3.new(t0, m.y, m.k) else Vector3.new(m.k, m.y, t0)
+				local b = if m.axis == "x" then Vector3.new(t1, m.y, m.k) else Vector3.new(m.k, m.y, t1)
+				Kit.railing(props, a, b, 3.3, 2.6)
+			end
+			local c0, c1 = segs[1][1], segs[1][2]
+			for n = 2, #segs do
+				local sg = segs[n]
+				if sg[1] - c1 <= 0.7 then
+					c1 = math.max(c1, sg[2])
+				else
+					emit(c0, c1)
+					c0, c1 = sg[1], sg[2]
+				end
+			end
+			emit(c0, c1)
+		end
+		table.clear(rails)
+	end
 
 	-- 이 타일에서 벽이 있는 방향 목록
 	local function wallSides(i: number, j: number)
@@ -459,13 +520,14 @@ local function buildGrid(layout: Layout, parent: Instance?, name: string, fl: Fl
 	local seed = layout.Seed or 1
 	-- 천장 모서리 쐐기·전선관은 같은 벽 줄(방향·벽면 좌표·높이가 같고 칸이 이어진 것)마다 긴 부품 하나로 합친다
 	-- (같은 평면 이음매는 음파 격자가 어차피 지운다 → 윤곽은 같고 부품만 준다. map/physics 최적화 세션 요청)
-	type Run = { along: Vector3, n: Vector3, kind: string, items: { { t: number, face: Vector3 } } }
+	-- (천장 모서리 쐐기는 바닥 높이가 같은 칸끼리만 잇는다: 그 쐐기가 벽면 걸레받이·벽 띠 선(SonarTrim run)을 함께 낸다)
+	type Run = { along: Vector3, n: Vector3, kind: string, fy: number, items: { { t: number, face: Vector3 } } }
 	local runs: { [string]: Run } = {}
-	local function addRun(kind: string, d: any, along: Vector3, n: Vector3, face: Vector3)
-		local key = kind .. "|" .. d.di .. "," .. d.dj .. "|" .. math.round(face:Dot(d.v) * 100) .. "|" .. math.round(face.Y * 100)
+	local function addRun(kind: string, d: any, along: Vector3, n: Vector3, face: Vector3, fy: number?)
+		local key = kind .. "|" .. d.di .. "," .. d.dj .. "|" .. math.round(face:Dot(d.v) * 100) .. "|" .. math.round(face.Y * 100) .. "|" .. (fy or 0)
 		local r = runs[key]
 		if not r then
-			r = { along = along, n = n, kind = kind, items = {} }
+			r = { along = along, n = n, kind = kind, fy = fy or 0, items = {} }
 			runs[key] = r
 		end
 		table.insert(r.items, { t = face:Dot(along), face = face })
@@ -484,11 +546,11 @@ local function buildGrid(layout: Layout, parent: Instance?, name: string, fl: Fl
 					local ni, nj = i - math.round(along.X), j - math.round(along.Z)
 					if at(ni, nj) ~= "#" and isWall(ni + d.di, nj + d.dj) and floorY(ni, nj) == fy then
 						local p = face - along * (T / 2) + n * 0.25
-						Kit.box(geo, CFrame.lookAt(p + Vector3.new(0, (fy + H) / 2, 0), p + Vector3.new(0, (fy + H) / 2, 0) + n), Vector3.new(1.1, H - fy, 0.5), { name = "Pilaster" })
+						trim(Kit.box(geo, CFrame.lookAt(p + Vector3.new(0, (fy + H) / 2, 0), p + Vector3.new(0, (fy + H) / 2, 0) + n), Vector3.new(1.1, H - fy, 0.5), { name = "Pilaster" }), "pilaster")
 					end
 					-- 천장 모서리 경사(쐐기): 바닥면이 천장에, 뒷면이 벽에 붙는다
 					if ch ~= "D" and ch ~= "A" and ch ~= "E" then
-						addRun("haunch", d, along, n, face) -- (아래에서 벽 줄마다 긴 쐐기 하나로)
+						addRun("haunch", d, along, n, face, fy) -- (아래에서 벽 줄마다 긴 쐐기 하나로)
 					end
 					-- 벽 배관: 같은 벽 줄(행/열 + 방향)마다 정해진 확률로, 줄 전체에 이어진다
 					local lineKey = if math.abs(d.v.X) > 0 then i * 2 + (if d.v.X > 0 then 1 else 0) else j * 2 + (if d.v.Z > 0 then 1 else 0)
@@ -547,7 +609,8 @@ local function buildGrid(layout: Layout, parent: Instance?, name: string, fl: Fl
 				local pos = mid + r.n * (sz / 2) + Vector3.new(0, H - sz / 2, 0)
 				local vY = Vector3.new(0, -1, 0)
 				local vZ = -r.n
-				Kit.wedge(geo, CFrame.fromMatrix(pos, vY:Cross(vZ), vY, vZ), Vector3.new(len, sz, sz), { name = "Haunch", collide = false, blocks = false })
+				local hw = Kit.wedge(geo, CFrame.fromMatrix(pos, vY:Cross(vZ), vY, vZ), Vector3.new(len, sz, sz), { name = "Haunch", collide = false, blocks = false })
+				trim(hw, "run", tostring(first.Y + r.fy)) -- (벽면 걸레받이·벽 띠: 이 줄 바닥 높이 = 칸 기준 높이 + 구덩이 깊이)
 			else
 				local off2 = r.n * 0.45 + Vector3.new(0, H - 1.9, 0)
 				Kit.cylinder(props, first - r.along * (T / 2) + off2, final + r.along * (T / 2) + off2, 0.16, { blocks = false, collide = false })
@@ -629,19 +692,28 @@ local function buildGrid(layout: Layout, parent: Instance?, name: string, fl: Fl
 				local sideW = (T - doorW) / 2
 				for _, s in { -1, 1 } do
 					local p = c + across * s * (doorW / 2 + sideW / 2) + Vector3.new(0, H / 2, 0)
-					Kit.box(geo, CFrame.lookAt(p, p + ax), Vector3.new(sideW, H, thick), { name = "DoorWall" })
+					trim(Kit.box(geo, CFrame.lookAt(p, p + ax), Vector3.new(sideW, H, thick), { name = "DoorWall" }), "doorwall")
 					-- 문틀(양쪽으로 튀어나온 문설주)
 					local jp = c + across * s * (doorW / 2 + 0.25) + Vector3.new(0, doorH / 2, 0)
-					Kit.box(geo, CFrame.lookAt(jp, jp + ax), Vector3.new(0.5, doorH, thick + 0.5), { name = "DoorJamb" })
+					trim(Kit.box(geo, CFrame.lookAt(jp, jp + ax), Vector3.new(0.5, doorH, thick + 0.5), { name = "DoorJamb" }), "jamb")
 				end
 				local top = c + Vector3.new(0, (doorH + H) / 2, 0)
-				Kit.box(geo, CFrame.lookAt(top, top + ax), Vector3.new(doorW, H - doorH, thick), { name = "DoorWall" })
+				trim(Kit.box(geo, CFrame.lookAt(top, top + ax), Vector3.new(doorW, H - doorH, thick), { name = "DoorWall" }), "panel")
 				local lint = c + Vector3.new(0, doorH + 0.25, 0)
-				Kit.box(geo, CFrame.lookAt(lint, lint + ax), Vector3.new(doorW + 1, 0.5, thick + 0.5), { name = "DoorHead" })
+				trim(Kit.box(geo, CFrame.lookAt(lint, lint + ax), Vector3.new(doorW + 1, 0.5, thick + 0.5), { name = "DoorHead" }), "panel")
 				local hingeBottom = c - across * (doorW / 2) + ax * (thick / 2 - 0.15) + Vector3.new(0, 0.02, 0)
 				local swing = if hash(i, j, seed) < 0.5 then 1 else -1
 				-- (문짝은 경첩에서 across 방향으로 뻗는다. swing 부호에 따라 ax 쪽이나 반대쪽으로 열린다)
-				Doors.create(props, hingeBottom, across, doorW, doorH, swing)
+				local dm = Doors.create(props, hingeBottom, across, doorW, doorH, swing)
+				local panel = dm:FindFirstChild("Panel") :: BasePart?
+				if panel then
+					trim(panel, "door") -- (장마다 다른 문짝 무늬: 철문 발판·관찰창·나무 판)
+				end
+				for _, x in dm:GetChildren() do
+					if x:IsA("Part") and x.Name == "Part" and x.Shape == Enum.PartType.Block then
+						trim(x, "panel") -- (문짝 위 판 무늬 상자: 몰딩 테두리)
+					end
+				end
 			elseif ch == "A" then
 				local ax = axis or Vector3.new(1, 0, 0)
 				local across = Vector3.new(ax.Z, 0, -ax.X)
@@ -669,7 +741,7 @@ local function buildGrid(layout: Layout, parent: Instance?, name: string, fl: Fl
 				Kit.crate(props, base - along * 1.8, Vector3.new(3, 3, 3), yaw)
 				Kit.crate(props, base - along * 1.8 + Vector3.new(0, 3, 0), Vector3.new(2.2, 2.2, 2.2), yaw + 0.25)
 				Kit.crate(props, base + along * 1.7, Vector3.new(3.2, 2.2, 2.6), yaw - 0.1)
-				Kit.box(props, CFrame.new(base + along * 1.7 + Vector3.new(0, 0.12, 0)) * CFrame.Angles(0, yaw, 0), Vector3.new(3.6, 0.24, 3.0), { blocks = false })
+				trim(Kit.box(props, CFrame.new(base + along * 1.7 + Vector3.new(0, 0.12, 0)) * CFrame.Angles(0, yaw, 0), Vector3.new(3.6, 0.24, 3.0), { blocks = false }), "slats") -- (상자 아래 팔레트: 판자 이음)
 			elseif ch == "m" then
 				local p = c + Vector3.new(0, fy, 0)
 				local mach = {
@@ -749,7 +821,7 @@ local function buildGrid(layout: Layout, parent: Instance?, name: string, fl: Fl
 					local beam = c + across * s * (w / 2 - 0.3) + Vector3.new(0, -0.9, 0)
 					table.insert(bridge, Kit.box(props, CFrame.lookAt(beam, beam + ax), Vector3.new(0.4, 0.8, T), { blocks = false }))
 					local ra = c + across * s * (w / 2 - 0.15) - ax * (T / 2)
-					Kit.railing(props, ra, ra + ax * T, 3.3, 2.65)
+					addRail(ra, ra + ax * T)
 				end
 				table.insert(bridge, Kit.box(props, CFrame.lookAt(c + Vector3.new(0, -1.0, 0), c + Vector3.new(0, -1.0, 0) + across), Vector3.new(0.4, 0.6, w), { blocks = false }))
 				local cols = (i + j) % 2 == 0
@@ -846,19 +918,20 @@ local function buildGrid(layout: Layout, parent: Instance?, name: string, fl: Fl
 							local across = Vector3.new(d.v.Z, 0, -d.v.X)
 							local bw = if n == "n" then 1.75 else 2.6
 							for _, s in { -1, 1 } do
-								Kit.railing(props, edge + across * s * bw, edge + across * s * (T / 2 - 0.3), 3.3, 2.6)
+								addRail(edge + across * s * bw, edge + across * s * (T / 2 - 0.3))
 							end
 						elseif not open then
 							local c = center(i, j)
 							local edge = c + d.v * (T / 2 - 0.3)
 							local across = Vector3.new(d.v.Z, 0, -d.v.X)
-							Kit.railing(props, edge - across * (T / 2 - 0.3), edge + across * (T / 2 - 0.3), 3.3, 2.6)
+							addRail(edge - across * (T / 2 - 0.3), edge + across * (T / 2 - 0.3))
 						end
 					end
 				end
 			end
 		end
 	end
+	flushRails()
 
 	-- ── 괴물 배회 지점 ──
 	local walk = layout.Walkable or {}
@@ -886,13 +959,14 @@ local function buildGrid(layout: Layout, parent: Instance?, name: string, fl: Fl
 								local c = center(i, j)
 								local edge = c + d.v * (T / 2 - 0.3)
 								local across = Vector3.new(d.v.Z, 0, -d.v.X)
-								Kit.railing(props, edge - across * (T / 2 - 0.3), edge + across * (T / 2 - 0.3), 3.3, 2.6)
+								addRail(edge - across * (T / 2 - 0.3), edge + across * (T / 2 - 0.3))
 							end
 						end
 					end
 				end
 			end
 		end
+		flushRails()
 		return info
 	end
 

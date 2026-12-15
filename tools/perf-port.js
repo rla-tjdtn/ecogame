@@ -11,6 +11,8 @@ const attrs = { TestPort: { Float64: Number(port) } };
 if (process.env.PROPMESH_OFF) attrs.PropMeshOff = { Bool: true };
 // env PROPMESH_NOBODY=1: 소품 메시의 검은 몸만 숨기고 선은 그대로(몸 그리기 비용과 선 비용을 가르는 진단용)
 if (process.env.PROPMESH_NOBODY) attrs.PropMeshNoBody = { Bool: true };
+// env TRIM_OFF=1: 건축 디테일 선(Shared/SonarTrim) 끄기 — 맵 리모델 전/후 비교용
+if (process.env.TRIM_OFF) attrs.SonarTrimOff = { Bool: true };
 ss["$attributes"] = Object.assign(ss["$attributes"] || {}, attrs);
 j.tree.ServerStorage = ss;
 fs.writeFileSync(file, JSON.stringify(j, null, 1));

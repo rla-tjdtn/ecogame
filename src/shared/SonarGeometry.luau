@@ -16,6 +16,8 @@ local Geo = {}
 --   Mesh     : 소품 메시(속성 SonarShape = "Mesh", SonarMesh = 키). 선은 Shared/PropMeshData 에 미리 뽑아 둔 윤곽·꺾임선,
 --              실루엣(원통·원뿔대·구)은 SonarWorld 가 viewParts 로 하나씩 올린다(Geo.meshViews)
 local PropMeshData = require(script.Parent:WaitForChild("PropMeshData"))
+-- 건축 디테일 선(속성 SonarTrim: 걸레받이·줄눈·패널 이음 …): 상자·쐐기 모서리에 더한다(Shared/SonarTrim)
+local SonarTrim = require(script.Parent:WaitForChild("SonarTrim"))
 
 export type EdgeList = {
 	A: { Vector3 },
@@ -211,7 +213,17 @@ function Geo.staticEdges(part: BasePart, out: EdgeList, noNormals: boolean?)
 		Geo.boxEdges(cf, size, out, if type(axis) == "string" then axis else nil, noNormals)
 	elseif shape == "Wedge" then
 		Geo.wedgeEdges(cf, size, out, noNormals)
-	elseif shape == "Line" then
+	end
+	if shape == "Box" or shape == "Wedge" then
+		local trim = part:GetAttribute("SonarTrim")
+		if type(trim) == "string" then
+			SonarTrim.edges(cf, size, trim, function(a: Vector3, b: Vector3, n1: Vector3?, n2: Vector3?)
+				push(out, a, b, n1, n2)
+			end, noNormals)
+		end
+		return
+	end
+	if shape == "Line" then
 		local s = size
 		local axis = if s.X >= s.Y and s.X >= s.Z then cf.XVector * (s.X / 2) elseif s.Y >= s.Z then cf.YVector * (s.Y / 2) else cf.ZVector * (s.Z / 2)
 		push(out, cf.Position - axis, cf.Position + axis)

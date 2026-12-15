@@ -139,7 +139,10 @@ function Kit.pipe(parent: Instance, a: Vector3, b: Vector3, r: number, flangeAt:
 	return m
 end
 
--- 난간: a → b (바닥 높이 기준), 기둥 간격 step
+-- 난간: a → b (바닥 높이 기준), 기둥 간격 step 이하로 고르게.
+-- 철제 난간: 기둥(각 끝 포함)·손잡이·중간대·발판(아래 막이) — 음파에는 부재마다 또렷한 한 획(SonarShape Line).
+-- (예전: 가는 원통 실루엣 두 줄이 0.2 간격으로 붙어 흐리고 끊겨 보였고, 길이에 맞춰 늘린 메시는 기둥 간격이 벌어졌다.
+--  기둥 받침판은 바닥에 작은 상자 조각처럼 보여 뺐다)
 function Kit.railing(parent: Instance, a: Vector3, b: Vector3, height: number?, step: number?)
 	local h = height or 3.3
 	local st = step or 2.6
@@ -148,38 +151,20 @@ function Kit.railing(parent: Instance, a: Vector3, b: Vector3, height: number?, 
 	m.Parent = parent
 	local d = b - a
 	local len = d.Magnitude
-	local n = math.max(1, math.floor(len / st + 0.5))
-	local vis: { BasePart } = {}
+	local n = math.max(1, math.ceil(len / st - 0.05))
+	-- (몸은 선(굵기 0.02~0.075)보다 가늘게: 원통 몸 속 가운데에 그은 한 획은 검은 몸에 가려 띄엄띄엄 보였다. 막는 일은 보이지 않는 충돌 벽이 한다)
+	local LINE = { blocks = false, collide = false, shape = "Line" }
 	for i = 0, n do
 		local p = a + d * (i / n)
-		table.insert(vis, Kit.cylinder(m, p, p + Vector3.new(0, h, 0), 0.11, { blocks = false }))
+		Kit.cylinder(m, p, p + Vector3.new(0, h, 0), 0.02, LINE)
 	end
 	local up = Vector3.new(0, h, 0)
-	table.insert(vis, Kit.cylinder(m, a + up, b + up, 0.13, { blocks = false }))
-	table.insert(vis, Kit.cylinder(m, a + up * 0.5, b + up * 0.5, 0.09, { blocks = false }))
-	-- 발끝 막이(얇은 판)
+	Kit.cylinder(m, a + up, b + up, 0.02, LINE) -- 손잡이
+	Kit.cylinder(m, a + up * 0.5, b + up * 0.5, 0.02, LINE) -- 중간대
+	-- 발판(아래 막이 판): 윗선 한 줄
 	local dir = d.Unit
-	local cf = CFrame.lookAt((a + b) / 2 + Vector3.new(0, 0.2, 0), (a + b) / 2 + Vector3.new(0, 0.2, 0) + dir)
-	table.insert(vis, Kit.box(m, cf, Vector3.new(0.1, 0.4, len), { blocks = false, collide = false }))
-	-- 메시: 평지(기둥 4 / 짧은 것 2) 또는 계단 경사(가로 8·높이 6 기준). 낮은 끝에서 높은 끝 쪽을 본다
-	do
-		local lo, hi = a, b
-		if hi.Y < lo.Y then
-			lo, hi = b, a
-		end
-		local flat = Vector3.new(hi.X - lo.X, 0, hi.Z - lo.Z)
-		local lh, dy = flat.Magnitude, hi.Y - lo.Y
-		if lh > 0.5 and h == 3.3 then
-			local frame = CFrame.lookAt(lo, lo + flat)
-			if dy > 0.5 then
-				PM.dress(m, "Kit.RailingSlope", frame, Vector3.new(1, dy / 6, lh / 8), vis, m)
-			elseif n + 1 <= 2 then
-				PM.dress(m, "Kit.RailingShort", frame, Vector3.new(1, 1, lh / 3.4), vis, m)
-			else
-				PM.dress(m, "Kit.Railing", frame, Vector3.new(1, 1, lh / 8), vis, m)
-			end
-		end
-	end
+	local toe = (a + b) / 2 + Vector3.new(0, 0.35, 0)
+	Kit.box(m, CFrame.lookAt(toe, toe + dir), Vector3.new(0.03, 0.03, len), LINE)
 	-- 보이지 않는 충돌 벽(떨어지지 않게)
 	Kit.box(m, CFrame.lookAt((a + b) / 2 + up / 2, (a + b) / 2 + up / 2 + dir), Vector3.new(0.3, h, len), { invisible = true, tag = false })
 	return m
@@ -246,7 +231,7 @@ function Kit.archPortal(parent: Instance, center: Vector3, right: Vector3, span:
 	-- 아치 위 막힌 벽(리브보다 얇게 → 리브가 튀어나와 윤곽이 보인다), 선 없는 채움
 	local wallD = depth * 0.55
 	local topY = spring + outer
-	Kit.box(m, basis * CFrame.new(0, (topY + ceiling) / 2, 0), Vector3.new(span, ceiling - topY, wallD))
+	Kit.box(m, basis * CFrame.new(0, (topY + ceiling) / 2, 0), Vector3.new(span, ceiling - topY, wallD)):SetAttribute("SonarTrim", "panel:")
 	-- 아치 옆 삼각 부분(스팬드럴)을 세로 띠로 채움
 	local cols = 6
 	for i = 0, cols - 1 do
