@@ -29,7 +29,13 @@ local function mk(m: Instance, cf: CFrame)
 		if rot then
 			c = c * rot
 		end
-		return Kit.box(m, c, Vector3.new(sx, sy, sz), opts or NC)
+		local p = Kit.box(m, c, Vector3.new(sx, sy, sz), opts or NC)
+		local d = { sx, sy, sz }
+		table.sort(d)
+		if d[2] >= 1.5 and (opts == nil or (opts.shape == nil and not opts.invisible)) then
+			p:SetAttribute("SonarTrim", "panel:") -- (넓은 판: 면마다 안쪽 테두리 — 장치 몸통·출구 문판이 맨 상자로 안 보이게)
+		end
+		return p
 	end
 	local function cyl(a: Vector3, b: Vector3, r: number, opts: any?): Part
 		return Kit.cylinder(m, (cf * CFrame.new(a)).Position, (cf * CFrame.new(b)).Position, r, opts or NC)

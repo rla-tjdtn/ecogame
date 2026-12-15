@@ -105,7 +105,7 @@ function P.Seats(ctx, i: number, j: number)
 	local h = math.max(0, n - 4) * STEP
 	local m = model(ctx, "TheaterSeats")
 	if h > 0.05 then
-		Kit.box(m, CFrame.new(p + Vector3.new(0, h / 2, 0)), Vector3.new(T, h, T), { blocks = false, name = "SeatRiser" })
+		Kit.box(m, CFrame.new(p + Vector3.new(0, h / 2, 0)), Vector3.new(T, h, T), { blocks = false, name = "SeatRiser" }):SetAttribute("SonarTrim", "panel:") -- (단 윗면 카펫 테두리 · 앞면 판)
 	end
 	-- 로컬 -Z = 스크린 쪽. 한 칸 = 긴 의자 한 덩어리(방석 + 등받이) + 팔걸이 선 하나, 줄 끝 칸만 바깥 팔걸이를 더한다(부품 4~5개)
 	local cf = CFrame.lookAt(p + Vector3.new(0, h, -dz * 0.8), p + Vector3.new(0, h, -dz * 0.8 + dz))

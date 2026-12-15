@@ -86,7 +86,14 @@ local function build(parent: Instance, cf: CFrame, s: Style, spotId: number): (M
 	local t = 0.2
 	local w, h, d = s.w, s.h, s.d
 	local function box(par: Instance, local_: CFrame, size: Vector3, opts: Kit.Opts?): Part
-		return Kit.box(par, cf * local_, size, opts)
+		local p = Kit.box(par, cf * local_, size, opts)
+		-- (넓은 판은 판재 테두리 선: Shared/SonarTrim panel)
+		local d = { size.X, size.Y, size.Z }
+		table.sort(d)
+		if d[2] >= 1.5 then
+			p:SetAttribute("SonarTrim", "panel::0.6") -- (0.6 안쪽: 문틀·살·손잡이 모서리와 겹선이 안 되게)
+		end
+		return p
 	end
 	box(m, CFrame.new(0, h / 2, d / 2 - t / 2), Vector3.new(w, h, t))
 	for _, sx in { -1, 1 } do
@@ -139,7 +146,7 @@ end
 function Search.create(parent: Instance, pos: Vector3, back: Vector3, styleName: string?): Spot
 	local s = STYLES[styleName or "drawers"] or STYLES.drawers
 	local facing = -back
-	local center = pos + back * (Config.Hide.Tile / 2 - s.d / 2 - 0.15)
+	local center = pos + back * (Config.Hide.Tile / 2 - s.d / 2 - 0.3) -- (벽에서 0.3: 벽 걸레받이·벽 모서리 선과 겹선이 안 되게)
 	local cf = CFrame.lookAt(center, center + facing)
 	nextId += 1
 	local model, comps = build(parent, cf, s, nextId)

@@ -176,9 +176,13 @@ function P.Pillar(ctx: any, i: number, j: number)
 		end
 	end
 	local h = ctx.H - ctx.floorY(i, j)
-	Kit.box(ctx.geo, CFrame.new(p + Vector3.new(0, h / 2, 0)), Vector3.new(4.0, h, 4.0), { name = "Pillar" })
-	Kit.box(ctx.geo, CFrame.new(p + Vector3.new(0, h - 0.8, 0)), Vector3.new(5.0, 1.6, 5.0), { name = "PillarCap" })
-	Kit.box(ctx.props, CFrame.new(p + Vector3.new(0, 2.0, 0)), Vector3.new(4.3, 0.5, 4.3), LINE) -- 모서리 보호대 띠
+	local col = Kit.box(ctx.geo, CFrame.new(p + Vector3.new(0, h / 2, 0)), Vector3.new(4.0, h, 4.0), { name = "Pillar" })
+	if ctx.trim then
+		ctx.trim(col, "column") -- (아래 노랑·검정 사선 도장 띠 + 받침 선: Shared/SonarTrim)
+	end
+	local cap = Kit.box(ctx.geo, CFrame.new(p + Vector3.new(0, h - 0.8, 0)), Vector3.new(5.0, 1.6, 5.0), { name = "PillarCap" })
+	cap:SetAttribute("SonarTrim", "panel:") -- (기둥 머리 판: 면마다 안쪽 테두리)
+	Kit.box(ctx.props, CFrame.new(p + Vector3.new(0, 2.0, 0)), Vector3.new(4.3, 0.5, 4.3), LINE):SetAttribute("SonarTrim", "panel:") -- 모서리 보호대 띠(윗면 테두리는 기둥 속이라 잘린다)
 	local label = string.format("%02d", (j * 47 + i) % 97) -- 칸 위치로 정해지는 번호(다시 지어도 같다)
 	local f = if ctx.hash(i, j, 5) < 0.5 then Vector3.zAxis else -Vector3.zAxis -- 차로 쪽 한 면
 	if ctx.isWall(i, j - 1) then

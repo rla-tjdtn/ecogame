@@ -45,8 +45,16 @@ local function buildModel(parent: Instance, cf: CFrame, s: Style): (Model, BaseP
 	m.Name = "HideSpot"
 	local t = 0.25
 	local y0 = if s.legs then 0.5 else 0
+	local trimOn = true -- (문 쪽은 판자 줄·살·틀이 이미 선을 내므로 테두리를 안 단다: 판자 줄과 겹선이 된다)
 	local function box(local_: CFrame, size: Vector3, opts: Kit.Opts?): Part
-		return Kit.box(m, cf * CFrame.Angles(0, 0, s.tilt) * local_, size, opts)
+		local p = Kit.box(m, cf * CFrame.Angles(0, 0, s.tilt) * local_, size, opts)
+		-- (넓은 판은 눌러 찍은 철판·몰딩 판 테두리 선: Shared/SonarTrim panel)
+		local d = { size.X, size.Y, size.Z }
+		table.sort(d)
+		if trimOn and d[2] >= 1.5 then
+			p:SetAttribute("SonarTrim", "panel::0.6") -- (0.6 안쪽: 문틀·살·손잡이 모서리와 겹선이 안 되게)
+		end
+		return p
 	end
 	local h, w, d = s.h, s.w, s.d
 	-- 몸통: 뒤판, 옆판, 지붕, 바닥판(속은 비어 있다)
@@ -64,12 +72,13 @@ local function buildModel(parent: Instance, cf: CFrame, s: Style): (Model, BaseP
 		end
 	end
 	if s.crown then
-		box(CFrame.new(0, y0 + h + 0.2, -0.1), Vector3.new(w + 0.4, 0.4, d + 0.2), { blocks = false })
+		box(CFrame.new(0, y0 + h + 0.2, -0.1), Vector3.new(w + 0.4, 0.4, d + 0.2), { blocks = false }):SetAttribute("SonarTrim", "panel::0.4") -- (0.4: 덮인 지붕 판 테두리(0.6)와 같은 줄에 오지 않게)
 	end
 	-- 문(앞쪽, -Z): 틀 + 문짝 + 환기 살(숨은 사람이 틈으로 밖을 본다)
 	local front = -d / 2 + t / 2
 	local doorW = (w - t * 2) / s.doors
 	local doorPart: BasePart? = nil
+	trimOn = false
 	for k = 1, s.doors do
 		local cx = -w / 2 + t + doorW * (k - 0.5)
 		local top = y0 + h - t
@@ -93,7 +102,7 @@ local function buildModel(parent: Instance, cf: CFrame, s: Style): (Model, BaseP
 			local gapY = y0 + 5.6
 			local p = box(CFrame.new(cx, (y0 + gapY - 0.25) / 2, front), Vector3.new(doorW - 0.06, gapY - 0.25 - y0, t), { name = "HideDoor" })
 			doorPart = doorPart or p
-			box(CFrame.new(cx, (gapY + 0.25 + top) / 2, front), Vector3.new(doorW - 0.06, top - gapY - 0.25, t))
+			box(CFrame.new(cx, (gapY + 0.25 + top) / 2, front), Vector3.new(doorW - 0.06, top - gapY - 0.25, t), { name = "HideDoorTop" })
 			for q = 1, 3 do
 				box(CFrame.new(cx - doorW / 2 + doorW * q / 4, (y0 + top) / 2, front - 0.15), Vector3.new(0.08, top - y0 - 0.4, 0.08), { blocks = false, collide = false })
 			end
@@ -183,7 +192,7 @@ end
 function Hiding.create(parent: Instance, pos: Vector3, back: Vector3, styleName: string?): Spot
 	local s = STYLES[styleName or "locker"] or STYLES.locker
 	local facing = -back
-	local center = pos + back * (Config.Hide.Tile / 2 - s.d / 2 - 0.1)
+	local center = pos + back * (Config.Hide.Tile / 2 - s.d / 2 - 0.3) -- (벽에서 0.3: 벽 걸레받이·벽 모서리 선과 뒤판 선이 겹선이 안 되게)
 	local cf = CFrame.lookAt(center, center + facing) -- (LookVector = -Z = 문 쪽, +Z = 벽 쪽 뒤판)
 	local model, door = buildModel(parent, cf, s)
 	local prompt = Instance.new("ProximityPrompt")

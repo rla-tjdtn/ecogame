@@ -432,10 +432,10 @@ function P.Bathroom(ctx, i: number, j: number)
 					end
 				end
 				local len = T - 3.2
-				Kit.box(m, CFrame.new(c + along * (-s * (T / 2 - len / 2)) + Vector3.new(0, hgt / 2, 0)) * cf.Rotation, Vector3.new(len, hgt, 0.4))
-				Kit.box(m, CFrame.new(c + along * (s * (T / 2 - 1.6)) + Vector3.new(0, hgt - 0.6, 0)) * cf.Rotation, Vector3.new(3.2, 1.2, 0.4), { blocks = false })
+				Kit.box(m, CFrame.new(c + along * (-s * (T / 2 - len / 2)) + Vector3.new(0, hgt / 2, 0)) * cf.Rotation, Vector3.new(len, hgt, 0.4)):SetAttribute("SonarTrim", "panel:")
+				Kit.box(m, CFrame.new(c + along * (s * (T / 2 - 1.6)) + Vector3.new(0, hgt - 0.6, 0)) * cf.Rotation, Vector3.new(3.2, 1.2, 0.4), { blocks = false }):SetAttribute("SonarTrim", "panel:")
 			else
-				Kit.box(m, CFrame.new(c + Vector3.new(0, hgt / 2, 0)) * cf.Rotation, Vector3.new(T, hgt, 0.4))
+				Kit.box(m, CFrame.new(c + Vector3.new(0, hgt / 2, 0)) * cf.Rotation, Vector3.new(T, hgt, 0.4)):SetAttribute("SonarTrim", "panel:") -- (칸막이 판: 면마다 안쪽 테두리)
 			end
 		end
 	end
