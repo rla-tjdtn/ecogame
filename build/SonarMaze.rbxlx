@@ -308,6 +308,11 @@ Config.Objective = {
 	} :: { [number]: { Item: string, ItemO: string, Socket: string, SocketE: string, Done: string, Shape: string? } },
 }
 
+-- 출구: 판마다 자리를 무작위로(ExitPick). false 면 맵에 그려 둔 자리
+Config.Exit = {
+	Random = true,
+}
+
 -- 로비·방
 Config.Lobby = {
 	MaxPlayers = 6, -- 방 하나 최대 인원(서버 최대 인원 default.project.json Players.MaxPlayers 와 같게)
@@ -18941,6 +18946,167 @@ return Doors
       </Item>
       <Item class="ModuleScript" referent="243">
         <Properties>
+          <string name="Name">ExitPick</string>
+          <string name="Source"><![CDATA[--!strict
+-- 출구 자리를 판마다 무작위로: 맵에 그려 둔 출구(E) 칸을 지우고, 같은 층에서 새 자리를 골라 E 를 놓은 레이아웃 사본을 돌려준다.
+--   · 후보: 바닥(.) 칸 중 한쪽이 벽(#)이고 그 맞은편이 바닥(.)인 칸(벽에 붙은 칸: 사다리·EXIT 글자를 그 벽에 단다)
+--   · 둘레 8칸에 문(D·A)·시작(S)·계단(1·2)·숨는 곳(L)·뒤지는 곳(Z)이 없는 칸(출구가 다른 장치와 겹치지 않게)
+--   · 원래 출구와 같은 층, 원래 출구에서 걸어서 닿는 칸(같은 이어진 구역)
+--   · 시작점에서 먼 쪽(걸음 거리 상위 FarFraction 안)에서 무작위
+-- 맵 파일(Stages/*.luau)은 그대로 두고, 판마다 사본만 바꾼다.
+local ExitPick = {}
+
+ExitPick.FarFraction = 0.6 -- 시작점에서 가장 먼 후보 거리의 이 비율 이상인 후보 중에서 고른다
+
+local PASS: { [string]: boolean } = { ["."] = true, S = true, E = true, D = true, A = true, f = true, s = true, ["1"] = true, ["2"] = true, c = true, v = true }
+local AVOID: { [string]: boolean } = { D = true, A = true, S = true, ["1"] = true, ["2"] = true, L = true, Z = true }
+local DIRS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+
+local function find(rows: { string }, ch: string): (number?, number?)
+	for j, r in rows do
+		local i = string.find(r, ch, 1, true)
+		if i then
+			return i, j
+		end
+	end
+	return nil, nil
+end
+
+local function setChar(rows: { string }, i: number, j: number, ch: string)
+	local r = rows[j]
+	rows[j] = string.sub(r, 1, i - 1) .. ch .. string.sub(r, i + 1)
+end
+
+-- 걸음 거리(칸): from 에서 지나갈 수 있는 칸으로 퍼진 거리표 [j][i]
+local function bfs(rows: { string }, pass: { [string]: boolean }, fi: number, fj: number): { [number]: { [number]: number } }
+	local H, W = #rows, #rows[1]
+	local dist: { [number]: { [number]: number } } = {}
+	local q = { { fi, fj } }
+	dist[fj] = { [fi] = 0 }
+	local head = 1
+	while head <= #q do
+		local c = q[head]
+		head += 1
+		local d = dist[c[2]][c[1]]
+		for _, dv in DIRS do
+			local i, j = c[1] + dv[1], c[2] + dv[2]
+			if i >= 1 and i <= W and j >= 1 and j <= H then
+				local ch = string.sub(rows[j], i, i)
+				if pass[ch] and not (dist[j] and dist[j][i]) then
+					dist[j] = dist[j] or {}
+					dist[j][i] = d + 1
+					table.insert(q, { i, j })
+				end
+			end
+		end
+	end
+	return dist
+end
+
+-- 레이아웃 사본(출구만 옮김)과 고른 칸(1부터 열, 행, 층)을 돌려준다. 고를 곳이 없으면 원래 레이아웃 그대로
+function ExitPick.pick(layout: any, rng: Random?): (any, { number }?)
+	local rnd = rng or Random.new()
+	local floors = { layout.Rows :: { string } }
+	if layout.Rows2 then
+		table.insert(floors, layout.Rows2 :: { string })
+	end
+	local fl, ei, ej = nil, nil, nil
+	for f, rows in floors do
+		local i, j = find(rows, "E")
+		if i and j then
+			fl, ei, ej = f, i, j
+			break
+		end
+	end
+	if not (fl and ei and ej) then
+		return layout, nil
+	end
+	local rows = floors[fl]
+	local H, W = #rows, #rows[1]
+	local pass = table.clone(PASS)
+	for k, v in layout.Walkable or {} do
+		pass[k] = v
+	end
+	local function at(i: number, j: number): string
+		if i < 1 or i > W or j < 1 or j > H then
+			return "#"
+		end
+		return string.sub(rows[j], i, i)
+	end
+	-- 이어진 구역: 원래 출구에서 닿는 칸만
+	local reach = bfs(rows, pass, ei, ej)
+	-- 시작점 거리: 시작(S)이 같은 층에 있으면 걸음 거리, 아니면 1층 시작에서의 직선 거리
+	local si, sj = find(rows, "S")
+	local fromS = if si and sj then bfs(rows, pass, si, sj) else nil
+	local s1i, s1j = find(floors[1], "S")
+	local function score(i: number, j: number): number
+		if fromS then
+			return (fromS[j] and fromS[j][i]) or -1
+		elseif s1i and s1j then
+			return math.sqrt((i - s1i) ^ 2 + (j - s1j) ^ 2)
+		end
+		return 0
+	end
+	local cands: { { i: number, j: number, d: number } } = {}
+	for j = 1, H do
+		for i = 1, W do
+			local ch = at(i, j)
+			if (ch == "." or ch == "E") and reach[j] and reach[j][i] then
+				local wallBack = false
+				for _, dv in DIRS do
+					if at(i - dv[1], j - dv[2]) == "#" and at(i + dv[1], j + dv[2]) == "." then
+						wallBack = true
+						break
+					end
+				end
+				local clear = true
+				for dj = -1, 1 do
+					for di = -1, 1 do
+						if (di ~= 0 or dj ~= 0) and AVOID[at(i + di, j + dj)] then
+							clear = false
+						end
+					end
+				end
+				local d = score(i, j)
+				if wallBack and clear and d >= 0 then
+					table.insert(cands, { i = i, j = j, d = d })
+				end
+			end
+		end
+	end
+	if #cands == 0 then
+		return layout, nil
+	end
+	local maxD = 0
+	for _, c in cands do
+		maxD = math.max(maxD, c.d)
+	end
+	local far = {}
+	for _, c in cands do
+		if c.d >= maxD * ExitPick.FarFraction then
+			table.insert(far, c)
+		end
+	end
+	local c = far[rnd:NextInteger(1, #far)]
+	-- 사본: 원래 E 는 바닥(.)으로, 고른 칸에 E
+	local copy = table.clone(layout)
+	local newRows = table.clone(rows)
+	setChar(newRows, ei, ej, ".")
+	setChar(newRows, c.i, c.j, "E")
+	if fl == 1 then
+		copy.Rows = newRows
+	else
+		copy.Rows2 = newRows
+	end
+	return copy, { c.i, c.j, fl }
+end
+
+return ExitPick
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="244">
+        <Properties>
           <string name="Name">Hiding</string>
           <string name="Source"><![CDATA[--!strict
 -- 숨는 곳(맵 문자 L): 챕터마다 모양이 다른 캐비닛·옷장. E(ProximityPrompt)로 들어가고 E 로 나온다.
@@ -19190,7 +19356,7 @@ return Hiding
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="244">
+      <Item class="ModuleScript" referent="245">
         <Properties>
           <string name="Name">HomeProps</string>
           <string name="Source"><![CDATA[--!strict
@@ -19342,7 +19508,7 @@ return HomeProps
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="245">
+      <Item class="ModuleScript" referent="246">
         <Properties>
           <string name="Name">Lobby</string>
           <string name="Source"><![CDATA[--!strict
@@ -19633,7 +19799,7 @@ return Lobby
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="246">
+      <Item class="Script" referent="247">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -19759,7 +19925,7 @@ task.spawn(Lobby.boot)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="247">
+      <Item class="ModuleScript" referent="248">
         <Properties>
           <string name="Name">MapKit</string>
           <string name="Source"><![CDATA[--!strict
@@ -20113,7 +20279,7 @@ return Kit
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="248">
+      <Item class="ModuleScript" referent="249">
         <Properties>
           <string name="Name">Monster</string>
           <string name="Source"><![CDATA[--!strict
@@ -22755,7 +22921,7 @@ return Monster
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="249">
+      <Item class="ModuleScript" referent="250">
         <Properties>
           <string name="Name">Objective</string>
           <string name="Source"><![CDATA[--!strict
@@ -23303,7 +23469,7 @@ return Objective
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="250">
+      <Item class="ModuleScript" referent="251">
         <Properties>
           <string name="Name">PropMesh</string>
           <string name="Source"><![CDATA[--!strict
@@ -23504,7 +23670,7 @@ return PropMesh
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="251">
+      <Item class="ModuleScript" referent="252">
         <Properties>
           <string name="Name">Props</string>
           <string name="Source"><![CDATA[--!strict
@@ -23973,7 +24139,7 @@ return Props
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="252">
+      <Item class="ModuleScript" referent="253">
         <Properties>
           <string name="Name">RateLimit</string>
           <string name="Source"><![CDATA[--!strict
@@ -24022,7 +24188,7 @@ return RateLimit
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="253">
+      <Item class="ModuleScript" referent="254">
         <Properties>
           <string name="Name">Rejoin</string>
           <string name="Source"><![CDATA[--!strict
@@ -24136,7 +24302,7 @@ return Rejoin
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="254">
+      <Item class="ModuleScript" referent="255">
         <Properties>
           <string name="Name">Round</string>
           <string name="Source"><![CDATA[--!strict
@@ -24158,6 +24324,7 @@ local Rejoin = require(script.Parent.Rejoin)
 local Hiding = require(script.Parent.Hiding)
 local Search = require(script.Parent.Search)
 local Objective = require(script.Parent.Objective)
+local ExitPick = require(script.Parent.ExitPick)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local RoundEvent = Remotes:WaitForChild("RoundEvent") :: RemoteEvent
@@ -24222,6 +24389,7 @@ Round.roundId = 0
 Round.lastBuildMs = 0
 Round.info = nil :: Builder.StageInfo?
 Round.monsters = {} :: { any }
+Round.exitTile = nil :: { number }? -- 이번 판 출구 칸(1부터 열, 행, 층), ExitPick
 Round.doppels = {} :: { any } -- 도플갱어(서브 괴물): 메인 괴물 수와 따로 센다
 Round.flowers = {} :: { any } -- 꽃괴물(서브 괴물)
 Round.autoLoop = true -- 테스트가 끌 수 있다
@@ -24433,6 +24601,11 @@ end
 function Round.buildStage(i: number)
 	local layout = stageModule(i)
 	assert(layout, "stage module missing: " .. tostring(i))
+	-- 출구 자리: 판마다 무작위(ExitPick — 맵 파일은 그대로, 사본만 바꾼다)
+	Round.exitTile = nil
+	if Config.Exit.Random then
+		layout, Round.exitTile = ExitPick.pick(layout)
+	end
 	buildLayout(layout, "stage " .. i, (stageDef(i) or {}).Id or i)
 end
 
@@ -25258,7 +25431,7 @@ return Round
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="255">
+      <Item class="ModuleScript" referent="256">
         <Properties>
           <string name="Name">Search</string>
           <string name="Source"><![CDATA[--!strict
@@ -25637,7 +25810,7 @@ return Search
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="256">
+      <Item class="ModuleScript" referent="257">
         <Properties>
           <string name="Name">SoundBus</string>
           <string name="Source"><![CDATA[--!strict
@@ -25734,7 +25907,7 @@ return SoundBus
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="257">
+      <Item class="ModuleScript" referent="258">
         <Properties>
           <string name="Name">StageBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -26308,11 +26481,18 @@ local function buildGrid(layout: Layout, parent: Instance?, name: string, fl: Fl
 					table.insert(info.spawns, CFrame.lookAt(p + off, Vector3.new(look.X, p.Y, look.Z)))
 				end
 			elseif ch == "E" then
-				-- 들어오는 방향(바닥 이웃)
+				-- 들어오는 방향(바닥 이웃). 출구 자리가 판마다 바뀌어 벽에 붙은 칸(옆이 트인 칸)일 수 있으므로,
+				-- 맞은편이 벽인 쪽을 먼저 고른다(그 벽에 사다리·EXIT 글자를 단다)
 				local entry = dirs[1]
 				for _, d in dirs do
 					if not isWall(i + d.di, j + d.dj) then
 						entry = d
+					end
+				end
+				for _, d in dirs do
+					if not isWall(i + d.di, j + d.dj) and isWall(i - d.di, j - d.dj) then
+						entry = d
+						break
 					end
 				end
 				local back = -entry.v -- 출구 안쪽 끝 벽 방향
@@ -26808,11 +26988,11 @@ return Builder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Folder" referent="258">
+      <Item class="Folder" referent="259">
         <Properties>
           <string name="Name">Stages</string>
         </Properties>
-        <Item class="ModuleScript" referent="259">
+        <Item class="ModuleScript" referent="260">
           <Properties>
             <string name="Name">Lobby</string>
             <string name="Source"><![CDATA[--!strict
@@ -26835,7 +27015,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="260">
+        <Item class="ModuleScript" referent="261">
           <Properties>
             <string name="Name">Stage1</string>
             <string name="Source"><![CDATA[--!strict
@@ -26907,7 +27087,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="261">
+        <Item class="ModuleScript" referent="262">
           <Properties>
             <string name="Name">Stage10</string>
             <string name="Source"><![CDATA[--!strict
@@ -27024,7 +27204,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="262">
+        <Item class="ModuleScript" referent="263">
           <Properties>
             <string name="Name">Stage2</string>
             <string name="Source"><![CDATA[--!strict
@@ -27141,7 +27321,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="263">
+        <Item class="ModuleScript" referent="264">
           <Properties>
             <string name="Name">Stage3</string>
             <string name="Source"><![CDATA[--!strict
@@ -27214,7 +27394,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="264">
+        <Item class="ModuleScript" referent="265">
           <Properties>
             <string name="Name">Stage4</string>
             <string name="Source"><![CDATA[--!strict
@@ -27330,7 +27510,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="265">
+        <Item class="ModuleScript" referent="266">
           <Properties>
             <string name="Name">Stage5</string>
             <string name="Source"><![CDATA[--!strict
@@ -27407,7 +27587,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="266">
+        <Item class="ModuleScript" referent="267">
           <Properties>
             <string name="Name">Stage6</string>
             <string name="Source"><![CDATA[--!strict
@@ -27522,7 +27702,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="267">
+        <Item class="ModuleScript" referent="268">
           <Properties>
             <string name="Name">Stage7</string>
             <string name="Source"><![CDATA[--!strict
@@ -27637,7 +27817,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="268">
+        <Item class="ModuleScript" referent="269">
           <Properties>
             <string name="Name">Stage8</string>
             <string name="Source"><![CDATA[--!strict
@@ -27707,7 +27887,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="269">
+        <Item class="ModuleScript" referent="270">
           <Properties>
             <string name="Name">Stage9</string>
             <string name="Source"><![CDATA[--!strict
@@ -27822,7 +28002,7 @@ return {
           </Properties>
         </Item>
       </Item>
-      <Item class="Script" referent="270">
+      <Item class="Script" referent="271">
         <Properties>
           <string name="Name">TestHarness</string>
           <token name="RunContext">0</token>
@@ -29664,6 +29844,42 @@ end
 
 -- 맵 길찾기(레벨 디자인 검사): 스테이지마다 실제 길찾기(PathfindingService + 타일 경로 구간)로
 -- 시작 → 모든 뒤지는 곳(Z) 앞(플레이어), 출구 → 모든 Z 앞(괴물: 어디든 쫓아올 수 있는가), 괴물 배회 지점 아무 곳 12쌍(괴물, 2층 포함)
+-- 출구 자리 무작위(ExitPick): 장마다 30번 뽑아 서로 다른 자리가 여럿 나오는지, 고른 칸이 벽에 붙은 바닥인지
+local function exitPick()
+	local EP = require(script.Parent.ExitPick) :: any
+	local stagesFolder = script.Parent:FindFirstChild("Stages")
+	for i, def in Config.Stages do
+		local mod = stagesFolder and stagesFolder:FindFirstChild(def.Module or ("Stage" .. i))
+		if not mod then
+			continue
+		end
+		local layout = require(mod) :: any
+		local seen, n, bad = {}, 0, {}
+		for k = 1, 30 do
+			local copy, tile = EP.pick(layout, Random.new(k * 7919 + i))
+			if tile then
+				local key = table.concat(tile, ",")
+				if not seen[key] then
+					seen[key] = true
+					n += 1
+				end
+				local rows = if tile[3] == 1 then copy.Rows else copy.Rows2
+				local cnt = 0
+				for _, r in rows do
+					local _, c = string.gsub(r, "E", "")
+					cnt += c
+				end
+				if cnt ~= 1 then
+					table.insert(bad, key .. " E x" .. cnt)
+				end
+			else
+				table.insert(bad, "none")
+			end
+		end
+		check(string.format("stage %d exit spot changes each round (%d different of 30)", i, n), n >= 3 and #bad == 0, table.concat(bad, " "))
+	end
+end
+
 local function mapNav()
 	local ps = readyPlayers(1)
 	check("player ready", ps ~= nil)
@@ -31398,6 +31614,8 @@ task.spawn(function()
 			stages()
 		elseif args.Test == "mapnav" then
 			mapNav()
+		elseif args.Test == "exitpick" then
+			exitPick()
 		elseif args.Test == "seal" then
 			seal()
 		elseif args.Test == "doppel" then
@@ -31638,7 +31856,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="271">
+      <Item class="ModuleScript" referent="272">
         <Properties>
           <string name="Name">TestNetAudio</string>
           <string name="Source"><![CDATA[--!nonstrict
@@ -31939,7 +32157,7 @@ end
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="272">
+      <Item class="ModuleScript" referent="273">
         <Properties>
           <string name="Name">TestPropMesh</string>
           <string name="Source"><![CDATA[--!nonstrict
@@ -32192,7 +32410,7 @@ end
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="273">
+      <Item class="ModuleScript" referent="274">
         <Properties>
           <string name="Name">TestStuck</string>
           <string name="Source"><![CDATA[--!nonstrict
@@ -32699,13 +32917,13 @@ end
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="274">
+  <Item class="SoundService" referent="275">
     <Properties>
       <string name="Name">SoundService</string>
       <token name="AmbientReverb">11</token>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="275">
+  <Item class="StarterPlayer" referent="276">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <bool name="AutoJumpEnabled">false</bool>
@@ -32717,11 +32935,11 @@ end
       <float name="CharacterWalkSpeed">10</float>
       <bool name="EnableMouseLockOption">false</bool>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="276">
+    <Item class="StarterPlayerScripts" referent="277">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="ModuleScript" referent="277">
+      <Item class="ModuleScript" referent="278">
         <Properties>
           <string name="Name">Audio</string>
           <string name="Source"><![CDATA[--!strict
@@ -33359,7 +33577,7 @@ return Audio
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="278">
+      <Item class="ModuleScript" referent="279">
         <Properties>
           <string name="Name">CreatureAnim</string>
           <string name="Source"><![CDATA[--!strict
@@ -33552,11 +33770,11 @@ return CreatureAnim
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Folder" referent="279">
+      <Item class="Folder" referent="280">
         <Properties>
           <string name="Name">Creatures</string>
         </Properties>
-        <Item class="ModuleScript" referent="280">
+        <Item class="ModuleScript" referent="281">
           <Properties>
             <string name="Name">c10h</string>
             <string name="Source"><![CDATA[--!strict
@@ -33712,7 +33930,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="281">
+        <Item class="ModuleScript" referent="282">
           <Properties>
             <string name="Name">c10n</string>
             <string name="Source"><![CDATA[--!strict
@@ -33864,7 +34082,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="282">
+        <Item class="ModuleScript" referent="283">
           <Properties>
             <string name="Name">c1h</string>
             <string name="Source"><![CDATA[--!strict
@@ -34058,7 +34276,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="283">
+        <Item class="ModuleScript" referent="284">
           <Properties>
             <string name="Name">c1n</string>
             <string name="Source"><![CDATA[--!strict
@@ -34183,7 +34401,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="284">
+        <Item class="ModuleScript" referent="285">
           <Properties>
             <string name="Name">c2h</string>
             <string name="Source"><![CDATA[--!strict
@@ -34320,7 +34538,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="285">
+        <Item class="ModuleScript" referent="286">
           <Properties>
             <string name="Name">c2n</string>
             <string name="Source"><![CDATA[--!strict
@@ -34442,7 +34660,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="286">
+        <Item class="ModuleScript" referent="287">
           <Properties>
             <string name="Name">c3h</string>
             <string name="Source"><![CDATA[--!strict
@@ -34568,7 +34786,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="287">
+        <Item class="ModuleScript" referent="288">
           <Properties>
             <string name="Name">c3n</string>
             <string name="Source"><![CDATA[--!strict
@@ -34688,7 +34906,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="288">
+        <Item class="ModuleScript" referent="289">
           <Properties>
             <string name="Name">c4h</string>
             <string name="Source"><![CDATA[--!strict
@@ -34828,7 +35046,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="289">
+        <Item class="ModuleScript" referent="290">
           <Properties>
             <string name="Name">c4n</string>
             <string name="Source"><![CDATA[--!strict
@@ -35003,7 +35221,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="290">
+        <Item class="ModuleScript" referent="291">
           <Properties>
             <string name="Name">c5h</string>
             <string name="Source"><![CDATA[--!strict
@@ -35126,7 +35344,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="291">
+        <Item class="ModuleScript" referent="292">
           <Properties>
             <string name="Name">c5n</string>
             <string name="Source"><![CDATA[--!strict
@@ -35346,7 +35564,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="292">
+        <Item class="ModuleScript" referent="293">
           <Properties>
             <string name="Name">c6h</string>
             <string name="Source"><![CDATA[--!strict
@@ -35549,7 +35767,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="293">
+        <Item class="ModuleScript" referent="294">
           <Properties>
             <string name="Name">c6n</string>
             <string name="Source"><![CDATA[--!strict
@@ -35667,7 +35885,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="294">
+        <Item class="ModuleScript" referent="295">
           <Properties>
             <string name="Name">c7h</string>
             <string name="Source"><![CDATA[--!strict
@@ -35815,7 +36033,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="295">
+        <Item class="ModuleScript" referent="296">
           <Properties>
             <string name="Name">c7n</string>
             <string name="Source"><![CDATA[--!strict
@@ -35874,7 +36092,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="296">
+        <Item class="ModuleScript" referent="297">
           <Properties>
             <string name="Name">c8h</string>
             <string name="Source"><![CDATA[--!strict
@@ -36001,7 +36219,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="297">
+        <Item class="ModuleScript" referent="298">
           <Properties>
             <string name="Name">c8n</string>
             <string name="Source"><![CDATA[--!strict
@@ -36138,7 +36356,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="298">
+        <Item class="ModuleScript" referent="299">
           <Properties>
             <string name="Name">c9h</string>
             <string name="Source"><![CDATA[--!strict
@@ -36298,7 +36516,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="299">
+        <Item class="ModuleScript" referent="300">
           <Properties>
             <string name="Name">c9n</string>
             <string name="Source"><![CDATA[--!strict
@@ -36405,7 +36623,7 @@ return M
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="300">
+      <Item class="ModuleScript" referent="301">
         <Properties>
           <string name="Name">DoppelFx</string>
           <string name="Source"><![CDATA[--!strict
@@ -36613,7 +36831,7 @@ return DoppelFx
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="301">
+      <Item class="ModuleScript" referent="302">
         <Properties>
           <string name="Name">JumpScare</string>
           <string name="Source"><![CDATA[--!strict
@@ -37305,7 +37523,7 @@ return JumpScare
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="302">
+      <Item class="ModuleScript" referent="303">
         <Properties>
           <string name="Name">KeyHUD</string>
           <string name="Source"><![CDATA[--!strict
@@ -37477,7 +37695,7 @@ return KeyHUD
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="303">
+      <Item class="ModuleScript" referent="304">
         <Properties>
           <string name="Name">LobbyUI</string>
           <string name="Source"><![CDATA[--!strict
@@ -37789,7 +38007,7 @@ return LobbyUI
 ]]></string>
         </Properties>
       </Item>
-      <Item class="LocalScript" referent="304">
+      <Item class="LocalScript" referent="305">
         <Properties>
           <string name="Name">Main</string>
           <string name="Source"><![CDATA[--!strict
@@ -39028,7 +39246,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="305">
+      <Item class="ModuleScript" referent="306">
         <Properties>
           <string name="Name">MapView</string>
           <string name="Source"><![CDATA[--!strict
@@ -39482,7 +39700,7 @@ return Map
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="306">
+      <Item class="ModuleScript" referent="307">
         <Properties>
           <string name="Name">Mates</string>
           <string name="Source"><![CDATA[--!strict
@@ -39575,7 +39793,7 @@ return Mates
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="307">
+      <Item class="ModuleScript" referent="308">
         <Properties>
           <string name="Name">MobileUI</string>
           <string name="Source"><![CDATA[--!strict
@@ -39833,7 +40051,7 @@ return MobileUI
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="308">
+      <Item class="ModuleScript" referent="309">
         <Properties>
           <string name="Name">MonsterAnim</string>
           <string name="Source"><![CDATA[--!strict
@@ -40720,7 +40938,7 @@ return Anim
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="309">
+      <Item class="ModuleScript" referent="310">
         <Properties>
           <string name="Name">Movement</string>
           <string name="Source"><![CDATA[--!strict
@@ -40822,7 +41040,7 @@ return Movement
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="310">
+      <Item class="ModuleScript" referent="311">
         <Properties>
           <string name="Name">NetStat</string>
           <string name="Source"><![CDATA[--!strict
@@ -40850,7 +41068,7 @@ return NetStat
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="311">
+      <Item class="ModuleScript" referent="312">
         <Properties>
           <string name="Name">Perf</string>
           <string name="Source"><![CDATA[--!strict
@@ -40970,7 +41188,7 @@ return Perf
 ]]></string>
         </Properties>
       </Item>
-      <Item class="LocalScript" referent="312">
+      <Item class="LocalScript" referent="313">
         <Properties>
           <string name="Name">RbxCharacterSounds</string>
           <string name="Source"><![CDATA[-- 기본 캐릭터 소리(RbxCharacterSounds)를 대체한다: 같은 이름의 빈 스크립트를 두면 Roblox 기본 발소리가 꺼진다.
@@ -40978,7 +41196,7 @@ return Perf
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="313">
+      <Item class="ModuleScript" referent="314">
         <Properties>
           <string name="Name">Reveal</string>
           <string name="Source"><![CDATA[--!strict
@@ -41243,7 +41461,7 @@ return Reveal
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="314">
+      <Item class="ModuleScript" referent="315">
         <Properties>
           <string name="Name">RigAnim</string>
           <string name="Source"><![CDATA[--!strict
@@ -41869,7 +42087,7 @@ return RigAnim
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="315">
+      <Item class="ModuleScript" referent="316">
         <Properties>
           <string name="Name">SearchLook</string>
           <string name="Source"><![CDATA[--!strict
@@ -41964,7 +42182,7 @@ return SearchLook
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="316">
+      <Item class="ModuleScript" referent="317">
         <Properties>
           <string name="Name">SonarLines</string>
           <string name="Source"><![CDATA[--!strict
@@ -42613,7 +42831,7 @@ return Lines
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="317">
+      <Item class="ModuleScript" referent="318">
         <Properties>
           <string name="Name">SonarPulses</string>
           <string name="Source"><![CDATA[--!strict
@@ -43355,7 +43573,7 @@ return Pulses
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="318">
+      <Item class="ModuleScript" referent="319">
         <Properties>
           <string name="Name">SonarWorld</string>
           <string name="Source"><![CDATA[--!strict
@@ -43970,7 +44188,7 @@ return World
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="319">
+      <Item class="ModuleScript" referent="320">
         <Properties>
           <string name="Name">SpriteAnim</string>
           <string name="Source"><![CDATA[--!strict
@@ -44169,7 +44387,7 @@ return SpriteAnim
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="320">
+      <Item class="ModuleScript" referent="321">
         <Properties>
           <string name="Name">UI</string>
           <string name="Source"><![CDATA[--!strict
@@ -44401,7 +44619,7 @@ return UI
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="321">
+  <Item class="Workspace" referent="322">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>

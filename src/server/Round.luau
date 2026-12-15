@@ -17,6 +17,7 @@ local Rejoin = require(script.Parent.Rejoin)
 local Hiding = require(script.Parent.Hiding)
 local Search = require(script.Parent.Search)
 local Objective = require(script.Parent.Objective)
+local ExitPick = require(script.Parent.ExitPick)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local RoundEvent = Remotes:WaitForChild("RoundEvent") :: RemoteEvent
@@ -81,6 +82,7 @@ Round.roundId = 0
 Round.lastBuildMs = 0
 Round.info = nil :: Builder.StageInfo?
 Round.monsters = {} :: { any }
+Round.exitTile = nil :: { number }? -- 이번 판 출구 칸(1부터 열, 행, 층), ExitPick
 Round.doppels = {} :: { any } -- 도플갱어(서브 괴물): 메인 괴물 수와 따로 센다
 Round.flowers = {} :: { any } -- 꽃괴물(서브 괴물)
 Round.autoLoop = true -- 테스트가 끌 수 있다
@@ -292,6 +294,11 @@ end
 function Round.buildStage(i: number)
 	local layout = stageModule(i)
 	assert(layout, "stage module missing: " .. tostring(i))
+	-- 출구 자리: 판마다 무작위(ExitPick — 맵 파일은 그대로, 사본만 바꾼다)
+	Round.exitTile = nil
+	if Config.Exit.Random then
+		layout, Round.exitTile = ExitPick.pick(layout)
+	end
 	buildLayout(layout, "stage " .. i, (stageDef(i) or {}).Id or i)
 end
 

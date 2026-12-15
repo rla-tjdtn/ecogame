@@ -569,11 +569,18 @@ local function buildGrid(layout: Layout, parent: Instance?, name: string, fl: Fl
 					table.insert(info.spawns, CFrame.lookAt(p + off, Vector3.new(look.X, p.Y, look.Z)))
 				end
 			elseif ch == "E" then
-				-- 들어오는 방향(바닥 이웃)
+				-- 들어오는 방향(바닥 이웃). 출구 자리가 판마다 바뀌어 벽에 붙은 칸(옆이 트인 칸)일 수 있으므로,
+				-- 맞은편이 벽인 쪽을 먼저 고른다(그 벽에 사다리·EXIT 글자를 단다)
 				local entry = dirs[1]
 				for _, d in dirs do
 					if not isWall(i + d.di, j + d.dj) then
 						entry = d
+					end
+				end
+				for _, d in dirs do
+					if not isWall(i + d.di, j + d.dj) and isWall(i - d.di, j - d.dj) then
+						entry = d
+						break
 					end
 				end
 				local back = -entry.v -- 출구 안쪽 끝 벽 방향

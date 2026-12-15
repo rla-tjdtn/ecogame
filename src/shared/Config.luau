@@ -201,6 +201,11 @@ Config.Objective = {
 	} :: { [number]: { Item: string, ItemO: string, Socket: string, SocketE: string, Done: string, Shape: string? } },
 }
 
+-- 출구: 판마다 자리를 무작위로(ExitPick). false 면 맵에 그려 둔 자리
+Config.Exit = {
+	Random = true,
+}
+
 -- 로비·방
 Config.Lobby = {
 	MaxPlayers = 6, -- 방 하나 최대 인원(서버 최대 인원 default.project.json Players.MaxPlayers 와 같게)

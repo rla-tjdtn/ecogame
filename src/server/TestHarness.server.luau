@@ -1836,6 +1836,42 @@ end
 
 -- 맵 길찾기(레벨 디자인 검사): 스테이지마다 실제 길찾기(PathfindingService + 타일 경로 구간)로
 -- 시작 → 모든 뒤지는 곳(Z) 앞(플레이어), 출구 → 모든 Z 앞(괴물: 어디든 쫓아올 수 있는가), 괴물 배회 지점 아무 곳 12쌍(괴물, 2층 포함)
+-- 출구 자리 무작위(ExitPick): 장마다 30번 뽑아 서로 다른 자리가 여럿 나오는지, 고른 칸이 벽에 붙은 바닥인지
+local function exitPick()
+	local EP = require(script.Parent.ExitPick) :: any
+	local stagesFolder = script.Parent:FindFirstChild("Stages")
+	for i, def in Config.Stages do
+		local mod = stagesFolder and stagesFolder:FindFirstChild(def.Module or ("Stage" .. i))
+		if not mod then
+			continue
+		end
+		local layout = require(mod) :: any
+		local seen, n, bad = {}, 0, {}
+		for k = 1, 30 do
+			local copy, tile = EP.pick(layout, Random.new(k * 7919 + i))
+			if tile then
+				local key = table.concat(tile, ",")
+				if not seen[key] then
+					seen[key] = true
+					n += 1
+				end
+				local rows = if tile[3] == 1 then copy.Rows else copy.Rows2
+				local cnt = 0
+				for _, r in rows do
+					local _, c = string.gsub(r, "E", "")
+					cnt += c
+				end
+				if cnt ~= 1 then
+					table.insert(bad, key .. " E x" .. cnt)
+				end
+			else
+				table.insert(bad, "none")
+			end
+		end
+		check(string.format("stage %d exit spot changes each round (%d different of 30)", i, n), n >= 3 and #bad == 0, table.concat(bad, " "))
+	end
+end
+
 local function mapNav()
 	local ps = readyPlayers(1)
 	check("player ready", ps ~= nil)
@@ -3570,6 +3606,8 @@ task.spawn(function()
 			stages()
 		elseif args.Test == "mapnav" then
 			mapNav()
+		elseif args.Test == "exitpick" then
+			exitPick()
 		elseif args.Test == "seal" then
 			seal()
 		elseif args.Test == "doppel" then
