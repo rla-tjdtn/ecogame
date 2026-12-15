@@ -363,7 +363,14 @@ RoundEvent.OnClientEvent:Connect(function(kind: string, data: any)
 		if data.stage == 1 then
 			task.delay(2.5, UI.hint, if MobileUI.state().enabled then "음파 버튼 — 음파      달리기 · 웅크리기 버튼은 눌러서 켜고 끄기" else "좌클릭 — 음파      Shift — 달리기      Ctrl — 웅크리기", 7)
 		end
-		task.delay(if data.stage == 1 then 10 else 2.5, UI.hint, if MobileUI.state().enabled then "상자와 서랍(상호작용 버튼)을 뒤져 열쇠를 찾아야 출구가 열린다" else "상자와 서랍(E)을 뒤져 열쇠를 찾아야 출구가 열린다", 6)
+		-- 목표 안내: "모아서 꽂기"면 그 장의 물건·장치 이름으로, 아니면 예전 열쇠 안내
+		local obj = (Config :: any).Objective
+		local oc = if obj and obj.On and obj.Chapters then obj.Chapters[data.stage] else nil
+		local eKey = if MobileUI.state().enabled then "상호작용 버튼" else "E"
+		local startHint = if oc
+			then string.format("상자와 서랍(%s)을 뒤져 %s %d개를 찾아 %s 꽂아야 출구가 열린다", eKey, oc.Item, (Config :: any).Key.Count or 3, oc.SocketE)
+			else string.format("상자와 서랍(%s)을 뒤져 열쇠를 찾아야 출구가 열린다", eKey)
+		task.delay(if data.stage == 1 then 10 else 2.5, UI.hint, startHint, 6)
 	elseif kind == "DoppelBurst" then
 		-- 도플갱어의 사람 모습이 터진다(조각이 흩날림)
 		DoppelFx.burst(data)
@@ -444,7 +451,7 @@ RoundEvent.OnClientEvent:Connect(function(kind: string, data: any)
 		local t = if data.result == "searching" then "뒤지는 중…" elseif data.result == "empty" then "비어 있다" else "이미 뒤진 곳이다"
 		UI.hint(t, if data.result == "searching" then 1 else 2)
 	elseif kind == "KeyHintShown" then
-		UI.hint((if data.userId == player.UserId then string.format("목숨 1개를 써서 힌트를 봤다(남은 목숨 %d)", data.lives or 0) else (data.by .. " 님이 목숨 1개를 써서 힌트를 봤다")) .. " — 마지막 열쇠 위치가 지도(Q)에 표시됨", 5)
+		UI.hint((if data.userId == player.UserId then string.format("목숨 1개를 써서 힌트를 봤다(남은 목숨 %d)", data.lives or 0) else (data.by .. " 님이 목숨 1개를 써서 힌트를 봤다")) .. " — 마지막 " .. ((ReplicatedStorage:GetAttribute("ObjItem") :: string?) or "열쇠") .. " 위치가 지도(Q)에 표시됨", 5)
 	elseif kind == "KeyHintDenied" then
 		UI.hint("목숨이 1개뿐이라 힌트를 볼 수 없다(목숨 1개를 쓴다)", 3)
 	elseif kind == "ExitFound" then
