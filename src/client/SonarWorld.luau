@@ -203,6 +203,39 @@ function World.attachCells(mid: Vector3): { number }
 	return out
 end
 
+-- 가까운 빈 칸이 없을 때: 2칸(최대 4.6스터드) 안, 바깥 방향(out) 쪽 빈 칸 중 가장 가까운 것(거의 같은 거리면 함께)
+function World.attachFar(mid: Vector3, out: Vector3?): { number }
+	local res = {}
+	local o, cs = World.origin, World.cs
+	local nx, ny, nz = World.nx, World.ny, World.nz
+	local x, y, z = math.floor((mid.X - o.X) / cs), math.floor((mid.Y - o.Y) / cs), math.floor((mid.Z - o.Z) / cs)
+	local occ = World.occ
+	local best = 4.6 * 4.6
+	local found: { { number } } = {}
+	for zz = math.max(0, z - 2), math.min(nz - 1, z + 2) do
+		for yy = math.max(0, y - 2), math.min(ny - 1, y + 2) do
+			local base = nx * (yy + ny * zz)
+			for xx = math.max(0, x - 2), math.min(nx - 1, x + 2) do
+				if buffer.readu8(occ, xx + base) == 0 then
+					local c = o + Vector3.new((xx + 0.5) * cs, (yy + 0.5) * cs, (zz + 0.5) * cs)
+					local v = c - mid
+					local d2 = v:Dot(v)
+					if d2 <= best + 1.5 and (not out or v:Dot(out) > 0) then
+						table.insert(found, { xx + base + 1, d2 })
+						best = math.min(best, d2)
+					end
+				end
+			end
+		end
+	end
+	for _, f in found do
+		if f[2] <= best + 1.5 then
+			table.insert(res, f[1])
+		end
+	end
+	return res
+end
+
 -- ── 문(닫히면 막고 열리면 통과) ──
 local function refreshDoor(d)
 	local open = d.model:GetAttribute("Open") == true
@@ -454,6 +487,7 @@ function World.build(stage: Folder)
 	local EPS = 0.08
 	local list = Geo.newList()
 	local SA, SB, SM = World.SA, World.SB, World.SM
+	local SOut: { [number]: Vector3? } = {} -- 선분이 바깥(보이는 쪽)으로 향하는 방향(두 면 법선의 합)
 	local segLen = S.SegmentLength
 	local n = 0
 	for _, p in statics do
@@ -528,6 +562,7 @@ function World.build(stage: Folder)
 								SA[n] = pa
 								SB[n] = pb
 								SM[n] = (pa + pb) / 2
+								SOut[n] = if n1 and n2 then (n1 :: Vector3) + (n2 :: Vector3) else nil
 							end
 						end
 					end
@@ -584,7 +619,12 @@ function World.build(stage: Folder)
 	for s = 1, n do
 		local cells = World.attachCells(SM[s])
 		if #cells == 0 then
-			World.unattached += 1
+			-- 가까운 빈 칸이 없는 모서리(벽·천장 모서리 등)는 선이 영영 켜지지 않아 끊겨 보였다:
+			-- 조금 더 멀리(2칸) 보이는 쪽(바깥 방향)의 빈 칸 중 가장 가까운 것에 붙인다(벽 너머 칸에는 붙이지 않는다)
+			cells = World.attachFar(SM[s], SOut[s])
+			if #cells == 0 then
+				World.unattached += 1
+			end
 		end
 		for _, idx in cells do
 			local l = cellSegs[idx]
