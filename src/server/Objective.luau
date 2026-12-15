@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Kit = require(script.Parent.MapKit)
 local SoundBus = require(script.Parent.SoundBus)
+local Landmarks = require(script.Parent.Landmarks)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local RoundEvent = Remotes:WaitForChild("RoundEvent") :: RemoteEvent
@@ -214,7 +215,31 @@ local function pickTile(layout: any, info: any, avoid: { { number } }): (number?
 end
 
 -- ── 장치 모델: 벽에 붙은 함 + 구멍(꽂을 자리)마다 테두리 + 위로 올라가는 전선관 ──
+local function makePrompt(body: BasePart, d: Def): ProximityPrompt
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = d.Item .. " 꽂기"
+	prompt.ObjectText = d.Socket
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = Config.Objective.HoldSeconds
+	prompt.MaxActivationDistance = Config.Objective.PromptDistance
+	prompt.RequiresLineOfSight = false
+	prompt.Style = Enum.ProximityPromptStyle.Custom
+	prompt:SetAttribute("Socket", true)
+	prompt.Parent = body
+	return prompt
+end
+
 local function buildSocket(parent: Instance, cf: CFrame, n: number, d: Def)
+	-- 챕터마다 다른 장치 모양(Landmarks). 없는 장이면 아래 기본 함
+	local lm, lbody, lslots = Landmarks.device(stageId, parent, cf, n)
+	if lm and lbody and lslots then
+		lm:SetAttribute("Label", d.Socket)
+		table.clear(slotCFs)
+		for _, c in lslots do
+			table.insert(slotCFs, c)
+		end
+		return lm, makePrompt(lbody, d)
+	end
 	local m = Instance.new("Model")
 	m.Name = "Socket"
 	m:SetAttribute("Label", d.Socket)

@@ -18,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Kit = require(script.Parent.MapKit)
 local PM = require(script.Parent.PropMesh) -- 타일 구조물(기둥·기계·환풍기·출구 사다리·다리)을 메시 에셋으로(없으면 기본 도형 그대로)
+local Landmarks = require(script.Parent.Landmarks)
 local Doors = require(script.Parent.Doors)
 local Hiding = require(script.Parent.Hiding)
 local Search = require(script.Parent.Search)
@@ -41,6 +42,7 @@ export type Layout = {
 	PitTiles: { [string]: boolean }?, -- Props 타일 중 아래층 높이인 것
 	PipeChance: number?,
 	HideStyle: string?,
+	ExitStyle: number?, -- 출구 모양(Landmarks.exit 장 번호, Round 가 정함)
 	SearchStyle: string?, -- 상자·서랍(Z) 모양: drawers / crate / toolbox / nightstand / chest (Search.Styles) -- 숨는 곳(L) 모양: locker / tool / rusty / wardrobe / closet (Hiding.Styles)
 	Seed: number?,
 	UpperRects: { { number } }?, -- 2층 구역(타일 좌표 {i0, j0, i1, j1})
@@ -585,34 +587,38 @@ local function buildGrid(layout: Layout, parent: Instance?, name: string, fl: Fl
 				end
 				local back = -entry.v -- 출구 안쪽 끝 벽 방향
 				local right = Vector3.new(back.Z, 0, -back.X)
-				-- 입구 문틀(두꺼운 이중 프레임)
-				local gate = c + entry.v * (T / 2 - 0.6)
-				for _, s in { -1, 1 } do
-					for k = 0, 1 do
-						local p = gate + right * s * (3.2 + k * 0.6) + Vector3.new(0, 5, 0) - entry.v * k * 0.4
-						Kit.box(geo, CFrame.lookAt(p, p + entry.v), Vector3.new(0.5, 10, 1.2), { name = "ExitFrame" })
+				-- 챕터마다 다른 출구 모양(Landmarks): 지었으면 기본 문틀·사다리는 짓지 않는다
+				local styled = Landmarks.exit(layout.ExitStyle, { props = props, origin = c + back * (T / 2 - 0.01), back = back, H = H, T = T })
+				if not styled then
+					-- 입구 문틀(두꺼운 이중 프레임)
+					local gate = c + entry.v * (T / 2 - 0.6)
+					for _, s in { -1, 1 } do
+						for k = 0, 1 do
+							local p = gate + right * s * (3.2 + k * 0.6) + Vector3.new(0, 5, 0) - entry.v * k * 0.4
+							Kit.box(geo, CFrame.lookAt(p, p + entry.v), Vector3.new(0.5, 10, 1.2), { name = "ExitFrame" })
+						end
 					end
+					Kit.box(geo, CFrame.lookAt(gate + Vector3.new(0, 10.4, 0), gate + Vector3.new(0, 10.4, 0) + entry.v), Vector3.new(8, 0.8, 1.2), { name = "ExitLintel" })
+					Kit.box(geo, CFrame.lookAt(gate + Vector3.new(0, 11.6, 0), gate + Vector3.new(0, 11.6, 0) + entry.v), Vector3.new(8, 1.6, 0.6))
+					-- EXIT 글자(안쪽 벽)
+					local wallFace = c + back * (T / 2 - 0.01)
+					Kit.word(props, "EXIT", wallFace + Vector3.new(0, 8.5, 0) - right * 0.7, -right, -back, 1.4)
+					-- 사다리와 천장 해치
+					local lad = wallFace - back * 0.6 + right * 3.0
+					local ladParts: { BasePart } = {}
+					for _, s in { -0.7, 0.7 } do
+						table.insert(ladParts, Kit.cylinder(props, lad + right * s, lad + right * s + Vector3.new(0, H, 0), 0.1, { blocks = false }))
+					end
+					for y = 1, H - 1, 1.2 do
+						table.insert(ladParts, Kit.cylinder(props, lad + right * -0.7 + Vector3.new(0, y, 0), lad + right * 0.7 + Vector3.new(0, y, 0), 0.07, { blocks = false, collide = false }))
+					end
+					local hatch = lad + back * 0.4 + Vector3.new(0, H - 0.2, 0)
+					for _, s in { -1, 1 } do
+						table.insert(ladParts, Kit.box(props, CFrame.lookAt(hatch + right * s * 1.4, hatch + right * s * 1.4 + back), Vector3.new(0.3, 0.4, 3.0), { blocks = false, collide = false }))
+						table.insert(ladParts, Kit.box(props, CFrame.lookAt(hatch + back * s * 1.4, hatch + back * s * 1.4 + right), Vector3.new(0.3, 0.4, 3.0), { blocks = false, collide = false }))
+					end
+					PM.dress(props, "Kit.ExitLadder", CFrame.lookAt(lad, lad + back), Vector3.new(1, H / 14, 1), ladParts, props)
 				end
-				Kit.box(geo, CFrame.lookAt(gate + Vector3.new(0, 10.4, 0), gate + Vector3.new(0, 10.4, 0) + entry.v), Vector3.new(8, 0.8, 1.2), { name = "ExitLintel" })
-				Kit.box(geo, CFrame.lookAt(gate + Vector3.new(0, 11.6, 0), gate + Vector3.new(0, 11.6, 0) + entry.v), Vector3.new(8, 1.6, 0.6))
-				-- EXIT 글자(안쪽 벽)
-				local wallFace = c + back * (T / 2 - 0.01)
-				Kit.word(props, "EXIT", wallFace + Vector3.new(0, 8.5, 0) - right * 0.7, -right, -back, 1.4)
-				-- 사다리와 천장 해치
-				local lad = wallFace - back * 0.6 + right * 3.0
-				local ladParts: { BasePart } = {}
-				for _, s in { -0.7, 0.7 } do
-					table.insert(ladParts, Kit.cylinder(props, lad + right * s, lad + right * s + Vector3.new(0, H, 0), 0.1, { blocks = false }))
-				end
-				for y = 1, H - 1, 1.2 do
-					table.insert(ladParts, Kit.cylinder(props, lad + right * -0.7 + Vector3.new(0, y, 0), lad + right * 0.7 + Vector3.new(0, y, 0), 0.07, { blocks = false, collide = false }))
-				end
-				local hatch = lad + back * 0.4 + Vector3.new(0, H - 0.2, 0)
-				for _, s in { -1, 1 } do
-					table.insert(ladParts, Kit.box(props, CFrame.lookAt(hatch + right * s * 1.4, hatch + right * s * 1.4 + back), Vector3.new(0.3, 0.4, 3.0), { blocks = false, collide = false }))
-					table.insert(ladParts, Kit.box(props, CFrame.lookAt(hatch + back * s * 1.4, hatch + back * s * 1.4 + right), Vector3.new(0.3, 0.4, 3.0), { blocks = false, collide = false }))
-				end
-				PM.dress(props, "Kit.ExitLadder", CFrame.lookAt(lad, lad + back), Vector3.new(1, H / 14, 1), ladParts, props)
 				info.exitCFrame = CFrame.lookAt(c + Vector3.new(0, 4, 0) + back * 0.8, c + Vector3.new(0, 4, 0) + back * 2)
 				info.exitSize = Vector3.new(T - 1, 8, T - 2.5)
 			elseif ch == "D" then

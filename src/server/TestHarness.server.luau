@@ -910,12 +910,12 @@ local function core()
 			local front = Objective.socketFront :: Vector3
 			place(p, front + Vector3.new(0, 3, 0), (Objective.state().prompt :: any).Parent.Position)
 			task.wait(0.3)
-			local heard0 = #SoundBus.recent
+			local t0 = os.clock() -- (소리 기록은 50개까지만 남으므로 개수 대신 시각으로 찾는다)
 			Objective.insert(p)
 			task.wait(0.2)
 			local heard = false
-			for k = heard0 + 1, #SoundBus.recent do
-				heard = heard or SoundBus.recent[k].kind == "Insert"
+			for _, e in SoundBus.recent do
+				heard = heard or (e.kind == "Insert" and e.t >= t0)
 			end
 			check("inserting into the socket opens the exit (and makes noise)", ReplicatedStorage:GetAttribute("HasKey") == true and ReplicatedStorage:GetAttribute("Keys") == 1 and p:GetAttribute("Carry") == 0 and heard, tostring(ReplicatedStorage:GetAttribute("Keys")))
 		else

@@ -4,7 +4,8 @@
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..', '..');
 const SRC = process.env.SIM_SRC || path.join(ROOT, 'src');
-const LUAU = 'C:/Users/User/Tools/luau/luau.exe';
+const os = require('os');
+const LUAU = process.env.LUAU || [path.join(os.homedir(), 'Tools/luau/luau.exe'), 'C:/Users/User/Tools/luau/luau.exe'].find(p => fs.existsSync(p)) || 'luau';
 const OUT = path.join(__dirname, 'out', 'sim'); fs.mkdirSync(OUT, { recursive: true });
 
 function mods() {
@@ -14,6 +15,7 @@ function mods() {
   for (const f of fs.readdirSync(path.join(SRC, 'server/ChapterProps'))) if (f.endsWith('.luau')) add('server/ChapterProps/' + f.slice(0, -5));
   for (const f of fs.readdirSync(path.join(SRC, 'server/Stages'))) if (/^Stage\d+\.luau$/.test(f)) add('server/Stages/' + f.slice(0, -5));
   if (fs.existsSync(path.join(SRC, 'server/PropMesh.luau'))) add('server/PropMesh');
+  if (fs.existsSync(path.join(SRC, 'server/Landmarks.luau'))) add('server/Landmarks');
   return list;
 }
 function wrap(rel) {
@@ -28,7 +30,7 @@ __mods["shared/Config"] = function() return { Tags = { Renderable = "SonarRender
 function run(stages, extra) {
   const bundle = fs.readFileSync(path.join(__dirname, 'sim', 'rbx.luau'), 'utf8') + '\n__mods = {}\n' + CONFIG + mods().map(wrap).join('\n') + '\n' +
     (extra || fs.readFileSync(path.join(__dirname, 'sim', 'driver.luau'), 'utf8').replaceAll('__STAGES__', '{' + stages.join(',') + '}'));
-  const f = path.join(process.env.SIM_TMP || 'C:/Users/User/AppData/Local/Temp', `propsim-${process.pid}-${Date.now()}.luau`); fs.writeFileSync(f, bundle);
+  const f = path.join(process.env.SIM_TMP || os.tmpdir(), `propsim-${process.pid}-${Date.now()}.luau`); fs.writeFileSync(f, bundle);
   try { return execFileSync(LUAU, [f], { maxBuffer: 1 << 30, encoding: 'utf8' }); } finally { try { fs.unlinkSync(f); } catch (e) { } }
 }
 module.exports = { run };

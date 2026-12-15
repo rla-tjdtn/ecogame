@@ -299,6 +299,9 @@ function Round.buildStage(i: number)
 	if Config.Exit.Random then
 		layout, Round.exitTile = ExitPick.pick(layout)
 	end
+	-- 장치·출구 모양: 장 번호로 Landmarks 에서 고른다
+	layout = table.clone(layout)
+	layout.ExitStyle = (stageDef(i) or {}).Id or i
 	buildLayout(layout, "stage " .. i, (stageDef(i) or {}).Id or i)
 end
 
