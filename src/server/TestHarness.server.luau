@@ -30,7 +30,7 @@ local Hiding = require(script.Parent.Hiding)
 local Search = require(script.Parent.Search)
 local Objective = require(script.Parent.Objective)
 
-local R = { test = args.Test, finished = false, checks = {}, log = {}, errors = {}, info = {} }
+local R = { test = args.Test, finished = false, checks = {}, log = {}, errors = {}, info = {}, warnings = {} :: { [string]: number }, clientLogs = {} }
 local t0 = os.clock()
 local function log(s)
 	table.insert(R.log, string.format("%6.1f %s", os.clock() - t0, s))
@@ -39,7 +39,18 @@ local function check(name, ok, info)
 	table.insert(R.checks, { name = name, ok = ok == true, info = if info ~= nil then tostring(info) else nil })
 	log((if ok then "PASS " else "FAIL ") .. name .. (if info ~= nil then " (" .. tostring(info) .. ")" else ""))
 end
+local warnKinds = 0
 LogService.MessageOut:Connect(function(msg, kind)
+	-- (2차 검수) 서버 출력의 경고·오류 전부(종류별 개수, 60종까지)
+	if kind == Enum.MessageType.MessageWarning or kind == Enum.MessageType.MessageError then
+		local k = (if kind == Enum.MessageType.MessageError then "E " else "W ") .. msg:sub(1, 220)
+		if R.warnings[k] then
+			R.warnings[k] += 1
+		elseif warnKinds < 60 then
+			warnKinds += 1
+			R.warnings[k] = 1
+		end
+	end
 	if kind == Enum.MessageType.MessageError or (kind == Enum.MessageType.MessageWarning and (msg:find("%[Monster%]") or msg:find("%[SoundBus%]"))) then
 		if #R.errors < 30 then
 			table.insert(R.errors, msg:sub(1, 300))
@@ -3860,9 +3871,11 @@ task.spawn(function()
 			require(script.Parent.TestRemodel)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
 		elseif args.Test == "netaudio" or args.Test == "netflood" then
 			require(script.Parent.TestNetAudio)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
-		elseif args.Test == "whatshere" then
+		elseif args.Test == "whatshere" or args.Test == "nookqa" then
 			require(script.Parent.TestAudit)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
-		elseif args.Test == "safeqa" then
+		elseif args.Test == "playthru" or args.Test == "placeqa" then
+			require(script.Parent.TestPlay)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, waitFor = waitFor, routeWalkable = routeWalkable, R = R, args = args })
+		elseif args.Test == "safeqa" or args.Test == "safeshot" or args.Test == "dotshot" then
 			require(script.Parent.TestSafe)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
 		elseif args.Test == "stuckqa" then
 			require(script.Parent.TestStuck)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
@@ -3874,6 +3887,12 @@ task.spawn(function()
 	end)
 	if not ok then
 		check("test script ran", false, err)
+	end
+	for _, p in Players:GetPlayers() do
+		local ok2, logs = pcall(ask, p, "clientLogs")
+		if ok2 and type(logs) == "table" then
+			R.clientLogs[p.Name] = logs
+		end
 	end
 	R.finished = true
 	R.events = Round.events

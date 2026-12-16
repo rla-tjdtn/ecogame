@@ -13,6 +13,59 @@ end
 
 return function(ctx)
 	local log, check = ctx.log, ctx.check
+	if ctx.args.Test == "nookqa" then
+		-- nookqa (STAGE=n PICK="cx,cz>gx,gz|..." 칸 번호, ROUNDS=반복): 괴물마다 그 칸에 세우고 목표 칸으로 길을 걷게 해
+		--   8초 안에 6 스터드 벗어나는지(좁은 곳 끼임 재현)
+		check("player ready", ctx.readyPlayers(1) ~= nil)
+		Round.startStage(tonumber(ctx.args.Stage) or 1)
+		ctx.readyPlayers(1)
+		task.wait(2)
+		local reps = math.max(1, tonumber(ctx.args.Rounds) or 3)
+		for item in string.gmatch(tostring(ctx.args.Pick or ""), "[^|]+") do
+			local cx, cz, gx, gz = item:match("^(%d+),(%d+)>(%d+),(%d+)$")
+			if not cx then
+				continue
+			end
+			local fails = {}
+			for _, m in Round.monsters do
+				for r = 1, reps do
+					local nook = Vector3.new(tonumber(cx) :: number * 8 + 4, 0, tonumber(cz) :: number * 8 + 4)
+					local goal = Vector3.new(tonumber(gx) :: number * 8 + 4, 0.5, tonumber(gz) :: number * 8 + 4)
+					local rp = m.root.Position
+					m.model:PivotTo(m.model:GetPivot() + Vector3.new(nook.X - rp.X, 0, nook.Z - rp.Z) + Vector3.new(math.random() * 2 - 1, 0, math.random() * 2 - 1))
+					m.root.AssemblyLinearVelocity = Vector3.zero
+					task.wait(0.3)
+					m.startAt = 0
+					m:setState("Wander")
+					m.waypoints = {}
+					local start = m.root.Position
+					local okPath = m:pathTo(goal)
+					local t0, outT = os.clock(), nil
+					while os.clock() - t0 < 8 do
+						task.wait(0.1)
+						local d = m.root.Position - start
+						if Vector3.new(d.X, 0, d.Z).Magnitude > 6 then
+							outT = os.clock() - t0
+							break
+						end
+					end
+					m.startAt = math.huge
+					m.waypoints = {}
+					m.hum:MoveTo(m.root.Position)
+					local tail = {}
+					for i = math.max(1, #m.log - 3), #m.log do
+						table.insert(tail, m.log[i])
+					end
+					log(string.format("[NOOK] %s r%d c%s,r%s -> c%s,r%s path=%s out=%s | %s", tostring(m.model:GetAttribute("CreatureId") or m.kind), r, cx, cz, gx, gz, tostring(okPath), if outT then string.format("%.1fs", outT) else "NO", table.concat(tail, "; ")))
+					if not outT then
+						table.insert(fails, tostring(m.model:GetAttribute("CreatureId") or m.kind) .. "#" .. r)
+					end
+				end
+			end
+			check(string.format("monsters leave c%s,r%s toward c%s,r%s within 8 s", cx, cz, gx, gz), #fails == 0, table.concat(fails, " "))
+		end
+		return
+	end
 	local ps = ctx.readyPlayers(1)
 	check("player ready", ps ~= nil)
 	local si = tonumber(ctx.args.Stage) or 1

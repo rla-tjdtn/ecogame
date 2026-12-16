@@ -641,6 +641,23 @@ function Lines.stats()
 	return { active = #active, lit = lit, created = created, free = freeCount, order = tail - head + 1, sized = Lines.sized, stolen = Lines.stolen, deferred = Lines.deferred, dirty = #dirtyList, viewMismatch = Lines.viewMismatch(), dropped = Lines.dropped, shown = Lines.shownTotal, maxColor = Lines.maxColor, maxPlace = Lines.maxPlace }
 end
 
+-- 테스트용: p 에서 r 안의 켜진 선(길이·굵기·가운데·끝점). 짧은 것부터
+function Lines.near(p: Vector3, r: number, maxLen: number?): { any }
+	local out = {}
+	for _, rec in active do
+		if rec.lq > 0 and (rec.m - p).Magnitude < r then
+			local len = (rec.b - rec.a).Magnitude
+			if not maxLen or len <= maxLen then
+				table.insert(out, { len = len, w = rec.part.Size.X, a = rec.a, b = rec.b, key = rec.key })
+			end
+		end
+	end
+	table.sort(out, function(x, y)
+		return x.len < y.len
+	end)
+	return out
+end
+
 -- 테스트용: 현재 켜진 선의 가운데 점들
 function Lines.litMidpoints(): { Vector3 }
 	local out = {}

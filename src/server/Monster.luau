@@ -1731,10 +1731,20 @@ function Monster.checkStuck(self: Monster, moving: boolean)
 		local why = "-"
 		local ah = S.stuckAhead
 		if ah then
-			local a = feetOf(self) + Vector3.new(0, 0.4, 0)
-			local d = Vector3.new(ah.X - a.X, 0, ah.Z - a.Z)
-			local hit = if d.Magnitude > 0.1 then workspace:Raycast(a, d.Unit * math.min(d.Magnitude, 4), self.rayParams) else nil
-			why = if hit then hit.Instance.Name .. "@" .. string.format("%.1f", hit.Distance) else "clear"
+			-- (발·허리·머리 높이 셋: 의자 앉는 판처럼 발 높이 레이가 밑으로 지나가는 것도 잡는다)
+			local feet = feetOf(self)
+			local d = Vector3.new(ah.X - feet.X, 0, ah.Z - feet.Z)
+			why = "clear"
+			if d.Magnitude > 0.1 then
+				for _, h in { 0.4, 1.6, 3.0 } do
+					local hit = workspace:Raycast(feet + Vector3.new(0, h, 0), d.Unit * math.min(d.Magnitude, 4), self.rayParams)
+					if hit then
+						why = hit.Instance.Name .. "@" .. string.format("%.1f", hit.Distance) .. "h" .. h
+						break
+					end
+				end
+			end
+			why ..= string.format(" wp=c%d,r%d", ah.X // 8, ah.Z // 8)
 		end
 		self:note("stuck " .. self.stuck .. " " .. why)
 		self.waypoints = {}

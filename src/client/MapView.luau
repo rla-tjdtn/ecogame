@@ -370,7 +370,7 @@ function Map.state()
 			shown += 1
 		end
 	end
-	return { open = isOpen, explored = exploredCount, lines = lineCount, exitShown = exitMark.Visible, meShown = me.Visible, matesShown = shown, floors = if hasUpper then 2 else 1, viewFloor = viewFloor }
+	return { open = isOpen, explored = exploredCount, lines = lineCount, exitShown = exitMark.Visible, socketShown = socketMark.Visible, meShown = me.Visible, matesShown = shown, floors = if hasUpper then 2 else 1, viewFloor = viewFloor }
 end
 
 UserInputService.InputBegan:Connect(function(input, processed)

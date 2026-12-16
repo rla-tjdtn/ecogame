@@ -622,6 +622,22 @@ RunService.Heartbeat:Connect(function()
 	debug.profileend()
 end)
 
+-- (시험용 기록) 클라이언트 출력의 경고·오류를 40종까지 모은다(시험 하네스가 clientLogs 로 읽는다. 게임 중 비용 없음)
+local clientLogs: { [string]: number } = {}
+local clientLogKinds = 0
+game:GetService("LogService").MessageOut:Connect(function(msg, kind)
+	if kind ~= Enum.MessageType.MessageWarning and kind ~= Enum.MessageType.MessageError then
+		return
+	end
+	local k = (if kind == Enum.MessageType.MessageError then "E " else "W ") .. string.sub(msg, 1, 220)
+	if clientLogs[k] then
+		clientLogs[k] += 1
+	elseif clientLogKinds < 40 then
+		clientLogKinds += 1
+		clientLogs[k] = 1
+	end
+end)
+
 -- ── 자동 테스트 응답(Studio 테스트 하네스가 만든 TestProbe 가 있을 때만) ──
 local rigbenchResult: any = nil -- (측정) rigbench 결과
 task.spawn(function()
@@ -923,6 +939,10 @@ task.spawn(function()
 				end
 			end
 			return n
+		elseif cmd == "linesDump" then
+			-- (테스트) arg = { p, r, maxLen }: 그 근처 켜진 선 목록(짧은 것부터)
+			local t = arg :: { any }
+			return Lines.near(t[1], t[2], t[3])
 		elseif cmd == "linesNear" then
 			local t = arg :: { any }
 			return Lines.countNear(t[1], t[2])
@@ -1157,9 +1177,16 @@ task.spawn(function()
 		elseif cmd == "lookAt" then
 			-- (테스트·화면 확인) 카메라를 from 에서 to 쪽으로 고정. arg = { from, to } 또는 nil(원래대로)
 			local cam = workspace.CurrentCamera
+			RunService:UnbindFromRenderStep("TestLookAt")
 			if typeof(arg) == "table" then
+				local cf = CFrame.lookAt(arg[1], arg[2])
 				cam.CameraType = Enum.CameraType.Scriptable
-				cam.CFrame = CFrame.lookAt(arg[1], arg[2])
+				cam.CFrame = cf
+				-- (다른 카메라 갱신이 덮어쓰지 않게 매 프레임 마지막에 다시 둔다)
+				RunService:BindToRenderStep("TestLookAt", Enum.RenderPriority.Last.Value + 1, function()
+					cam.CameraType = Enum.CameraType.Scriptable
+					cam.CFrame = cf
+				end)
 			else
 				cam.CameraType = Enum.CameraType.Custom
 			end
@@ -1207,6 +1234,12 @@ task.spawn(function()
 			return UserInputService.MouseIconEnabled
 		elseif cmd == "jumpscare" then
 			return JumpScare.state()
+		elseif cmd == "requestHint" then
+			local av = KeyHUD.hintAvailable()
+			KeyHUD.requestHint()
+			return av
+		elseif cmd == "clientLogs" then
+			return clientLogs
 		elseif cmd == "keyHud" then
 			return KeyHUD.state()
 		elseif cmd == "mates" then
