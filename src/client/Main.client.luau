@@ -673,6 +673,24 @@ task.spawn(function()
 					outdoor = game:GetService("Lighting").OutdoorAmbient,
 				},
 			}
+		elseif cmd == "instcount" then
+			-- (누수 검사) 클라이언트 쪽 인스턴스가 어디서 느는지: 서비스별 자손 수 + 클래스별 상위
+			local out = {}
+			local byClass = {}
+			local pg = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+			for name, root in { workspace = workspace, gui = pg, rs = game:GetService("ReplicatedStorage"), lighting = game:GetService("Lighting"), sound = game:GetService("SoundService"), player = Players.LocalPlayer } :: { [string]: Instance? } do
+				if root then
+					local d = root:GetDescendants()
+					out[name] = #d
+					if name ~= "workspace" then
+						for _, x in d do
+							byClass[name .. ":" .. x.ClassName] = (byClass[name .. ":" .. x.ClassName] or 0) + 1
+						end
+					end
+				end
+			end
+			out.classes = byClass
+			return out
 		elseif cmd == "perfx" then
 			-- (성능 측정) 프레임 분포·시스템별 비용·메모리·네트워크·선·음파·소리. arg == "reset" 이면 읽은 뒤 비운다
 			local Stats = game:GetService("Stats")

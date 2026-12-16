@@ -3552,6 +3552,16 @@ local function memcycle()
 			readyPlayers(1)
 			task.wait(4)
 			local x = ask(p, "perfx", "reset") or {}
+			if args.Pick == "inst" then
+				-- (누수 찾기) 서비스별 클라이언트 자손 수와 클래스별 수를 남긴다(바퀴 사이 비교용)
+				local ic = ask(p, "instcount") or {}
+				local cls = {}
+				for k, v in (ic.classes or {}) :: { [string]: number } do
+					table.insert(cls, k .. "=" .. v)
+				end
+				table.sort(cls)
+				log(string.format("[INST] c%d ch%d ws %s gui %s rs %s light %s sound %s player %s | %s", c, i, tostring(ic.workspace), tostring(ic.gui), tostring(ic.rs), tostring(ic.lighting), tostring(ic.sound), tostring(ic.player), table.concat(cls, " ")))
+			end
 			local row = {
 				cycle = c,
 				stage = i,
