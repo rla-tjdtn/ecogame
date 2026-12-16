@@ -90,6 +90,10 @@ local function inSafe(pos: Vector3): boolean
 	if type(s) ~= "string" then
 		return false
 	end
+	local top = stage:GetAttribute("SafeTop")
+	if type(top) == "number" and pos.Y > top then
+		return false -- (두 층 건물: 시작 방 위 2층은 안전 구역이 아니다)
+	end
 	if s ~= safeSrc then
 		safeSrc = s
 		table.clear(safeSet)

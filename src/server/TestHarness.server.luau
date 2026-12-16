@@ -3852,6 +3852,8 @@ task.spawn(function()
 			require(script.Parent.TestNetAudio)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
 		elseif args.Test == "whatshere" then
 			require(script.Parent.TestAudit)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
+		elseif args.Test == "safeqa" then
+			require(script.Parent.TestSafe)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
 		elseif args.Test == "stuckqa" then
 			require(script.Parent.TestStuck)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
 		elseif args.Test == "mobile" then

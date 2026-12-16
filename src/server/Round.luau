@@ -152,6 +152,7 @@ end
 
 -- ── 안전 구역: 시작 칸(S)이 있는 방(벽·문·아치로 둘러싸인 곳) ──
 Round.safe = {} :: { [string]: boolean }
+Round.safeTop = math.huge -- 안전 구역 높이 한계(두 층 건물은 1층 천장 아래만)
 local function computeSafe(rows: { string }): { [string]: boolean }
 	local H = #rows
 	local W = if H > 0 then #rows[1] else 0
@@ -167,19 +168,27 @@ local function computeSafe(rows: { string }): { [string]: boolean }
 		for x = 0, W - 1 do
 			if at(x, y) == "S" then
 				set[x .. "," .. y] = true
-				table.insert(q, { x, y })
+				table.insert(q, { x, y, 0 })
 			end
 		end
 	end
-	while #q > 0 do
-		local c = table.remove(q) :: { number }
+	-- 시작 방만: 벽·문·아치에서 멈추고, 문이 없는 맵(5장 미로)도 시작 칸에서 MaxDepth 칸 안까지만
+	-- (예전에는 문 없이 이어진 5장이 맵 전체가 안전 구역이라 괴물이 아무도 잡지 못했다)
+	local maxDepth = (Config.SafeZone :: any).MaxDepth or 6
+	local head = 1
+	while head <= #q do
+		local c = q[head]
+		head += 1
+		if c[3] >= maxDepth then
+			continue
+		end
 		for _, d in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
 			local nx, ny = c[1] + d[1], c[2] + d[2]
 			local ch = at(nx, ny)
 			local k = nx .. "," .. ny
 			if ch ~= "#" and ch ~= "D" and ch ~= "A" and not set[k] then
 				set[k] = true
-				table.insert(q, { nx, ny })
+				table.insert(q, { nx, ny, c[3] + 1 })
 			end
 		end
 	end
@@ -190,6 +199,9 @@ end
 function Round.inSafe(pos: Vector3): boolean
 	if not Config.SafeZone.Enabled or Round.state == "Lobby" then
 		return false
+	end
+	if pos.Y > Round.safeTop then
+		return false -- (두 층 건물: 시작 방은 1층. 그 위 2층 방은 안전 구역이 아니다)
 	end
 	return Round.safe[math.floor(pos.X / 8) .. "," .. math.floor(pos.Z / 8)] == true
 end
@@ -209,6 +221,8 @@ local function buildLayout(layout: any, label: string, stageId: number?)
 	folder:SetAttribute("Rows2", if layout.Rows2 then table.concat(layout.Rows2, "/") else nil) -- 겹쳐 쌓은 2층 건물의 2층 격자(같은 크기)
 	-- 안전 구역: 클라이언트 안내용 목록 + 괴물 길찾기가 피해 가도록 PathfindingModifier(SafeZone) 칸
 	Round.safe = computeSafe(layout.Rows)
+	Round.safeTop = if layout.Rows2 then 10 else math.huge -- (2층 바닥 12: 1층 캐릭터 몸통 높이 약 3, 2층 약 15)
+	folder:SetAttribute("SafeTop", if layout.Rows2 then 10 else nil)
 	local keys = {}
 	for k in Round.safe do
 		table.insert(keys, k)
