@@ -260,9 +260,25 @@ end
 function Facility.Hazard(ctx, i: number, j: number)
 	local p = base(ctx, i, j)
 	local m = model(ctx, "Hazard")
-	for k = -1, 1 do
-		local c = p + Vector3.new(k * 2.6, 0.04, 0)
-		Kit.box(m, CFrame.new(c) * CFrame.Angles(0, math.pi / 4, 0), Vector3.new(1.0, 0.08, ctx.T * 0.6), { collide = false, blocks = false })
+	-- 바닥에 테이프로 두른 위험 구역: 테두리 띠 + 안쪽 45° 빗금(테두리에 닿기 직전까지).
+	-- (예전: 칸 밖까지 비어져 나온 사선 판 셋 — 음파에는 바닥 위에 뜬 정체 모를 판자 조각으로 보였다)
+	local a, b, w, y = ctx.T * 0.4, ctx.T * 0.22, 0.3, 0.02
+	local opts = { collide = false, blocks = false }
+	for _, s in { -1, 1 } do
+		Kit.box(m, CFrame.new(p + Vector3.new(0, y, s * (b - w / 2))), Vector3.new(2 * a, 0.04, w), opts)
+		Kit.box(m, CFrame.new(p + Vector3.new(s * (a - w / 2), y, 0)), Vector3.new(w, 0.04, 2 * (b - w)), opts)
+	end
+	local ia, ib = a - w - 0.25, b - w - 0.25 -- (빗금 끝이 테두리 선과 겹치지 않게)
+	local c = -(ia + ib) + 1.0
+	while c < ia + ib - 0.6 do
+		-- 직선 x = z + c 가 안쪽 사각형 |x|<=ia, |z|<=ib 에 걸치는 구간
+		local z0, z1 = math.max(-ib, -ia - c), math.min(ib, ia - c)
+		if z1 - z0 > 0.5 then
+			local p0, p1 = Vector3.new(z0 + c, 0, z0), Vector3.new(z1 + c, 0, z1)
+			local mid = p + (p0 + p1) / 2 + Vector3.new(0, y, 0)
+			Kit.box(m, CFrame.lookAt(mid, mid + (p1 - p0)), Vector3.new(0.35, 0.04, (p1 - p0).Magnitude), opts)
+		end
+		c += 1.25
 	end
 end
 

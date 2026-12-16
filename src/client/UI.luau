@@ -77,6 +77,13 @@ title.Size = UDim2.fromOffset(900, 40)
 -- 짧은 안내(가운데 아래)
 local hint = label(gui, "", 15, UDim2.new(0.5, 0, 0.5, 46), Vector2.new(0.5, 0))
 hint.TextTransparency = 1
+-- (긴 목표 안내가 휴대폰 화면 밖으로 넘치지 않게: 화면 폭 안에서 두 줄까지 줄바꿈)
+hint.Size = UDim2.new(0.9, 0, 0, 44)
+hint.TextWrapped = true
+hint.TextYAlignment = Enum.TextYAlignment.Top
+local hintMax = Instance.new("UISizeConstraint")
+hintMax.MaxSize = Vector2.new(760, 44)
+hintMax.Parent = hint
 
 -- 상호작용 안내
 local prompt = label(gui, "", 15, UDim2.new(0.5, 0, 0.5, 26), Vector2.new(0.5, 0))

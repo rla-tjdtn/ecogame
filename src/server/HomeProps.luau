@@ -89,12 +89,13 @@ P.CribMobile = function(m, cf)
 end
 
 -- 천장 가까이 가로지른 봉(덮개가 매달린다)
-P.HangBar = function(m, cf)
-	local a = cf * CFrame.new(0, 12.2, -T * 1.5)
-	local b = cf * CFrame.new(0, 12.2, T * 1.5)
+P.HangBar = function(m, cf, top: number?)
+	local s = (top or 14) / 14 -- (천장 높이에 맞춰: 메시도 같은 비율로 줄인다)
+	local a = cf * CFrame.new(0, 12.2 * s, -T * 1.5)
+	local b = cf * CFrame.new(0, 12.2 * s, T * 1.5)
 	rod(m, a.Position, b.Position, 0.25)
-	for _, c in { a, b, cf * CFrame.new(0, 12.2, 0) } do
-		rod(m, c.Position, (c * CFrame.new(0, 1.8, 0)).Position, 0.12) -- 천장 고정대
+	for _, c in { a, b, cf * CFrame.new(0, 12.2 * s, 0) } do
+		rod(m, c.Position, (c * CFrame.new(0, 1.8 * s, 0)).Position, 0.12) -- 천장 고정대
 	end
 end
 
@@ -134,8 +135,10 @@ function HomeProps.place(info: any, homes: { [string]: any }, ids: { string }, p
 				m:SetAttribute("HomeOf", id)
 				m.Parent = parent
 				local cf = CFrame.new((ci - 0.5) * T, y, (cj - 0.5) * T)
-				make(m, cf)
-				PM.dress(m, "Home." .. h.prop, cf)
+				make(m, cf, if h.band == "lower" then 11 else 14)
+				-- (천장에 붙는 봉: 소품은 천장 14 기준. 두 층 맵의 아래층(천장 11)은 높이를 줄여 천장 판 속에 묻히지 않게)
+				local top = if h.band == "lower" then 11 else 14
+				PM.dress(m, "Home." .. h.prop, cf, if h.prop == "HangBar" and top < 14 then Vector3.new(1, top / 14, 1) else nil)
 				n += 1
 			end
 		end

@@ -1503,7 +1503,10 @@ local function lobbyTest()
 		return true
 	end, 15)
 	check("both players are in stage 1", both ~= nil, tostring(p1:GetAttribute("Status")) .. "/" .. tostring(p2:GetAttribute("Status")))
-	check("stage 1 has its monsters", #Round.monsters == Config.Stages[1].Monsters, #Round.monsters)
+	-- (시안 괴물 챕터는 메인 + 서브 전부: stages 시험과 같은 기준)
+	local cl1 = Round.chapterCreatures()
+	local want1 = if cl1 then #cl1 else Config.Stages[1].Monsters
+	check("stage 1 has its monsters", #Round.monsters == want1, tostring(#Round.monsters) .. "/" .. want1)
 	local g1, g2 = built(p1), built(p2)
 	check("both clients rebuilt sonar for stage 1", g1 ~= nil and g2 ~= nil and g1.build.segs > 20000, g1 and g1.build.segs)
 	local lu = ask(p1, "lobby")
@@ -3847,6 +3850,8 @@ task.spawn(function()
 			require(script.Parent.TestRemodel)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
 		elseif args.Test == "netaudio" or args.Test == "netflood" then
 			require(script.Parent.TestNetAudio)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
+		elseif args.Test == "whatshere" then
+			require(script.Parent.TestAudit)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
 		elseif args.Test == "stuckqa" then
 			require(script.Parent.TestStuck)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
 		elseif args.Test == "mobile" then

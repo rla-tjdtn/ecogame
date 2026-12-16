@@ -19,7 +19,7 @@ function bodyProfile(top, uf, ur, wy, ar, sill) {
 function wheel(m, x, y, z, r, w) {
   const s = Math.sign(x);
   m.cyl([x - s * w, y, z], [x, y, z], r, { lines: 'none' });
-  m.line(circle2(r * 0.97, 6).map(([a, b]) => [x + s * 0.02, y + b, z + a]), { closed: true });
+  m.line(circle2(r * 0.97, 14).map(([a, b]) => [x + s * 0.02, y + b, z + a]), { closed: true });
 }
 
 // 천장 안내 표지(EXIT + 화살표): 판 가운데 높이 y, 천장 top. 앞면 = -z, 앞에서 볼 때 오른쪽 = -x

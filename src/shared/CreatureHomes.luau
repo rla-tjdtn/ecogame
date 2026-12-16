@@ -28,7 +28,7 @@ return {
 	k8s3 = { rect = { 1, 23, 7, 30 }, band = nil, prop = "CribMobile" }, -- 낮잠방 · 낮잠 매트(N) 줄
 	k8s4 = { rect = { 17, 12, 23, 18 }, band = nil, prop = nil }, -- 별님반 · 교실
 	k9s1 = { rect = { 12, 9, 26, 10 }, band = nil, prop = nil }, -- 북쪽 주차 줄 · 주차된 차(Q) 줄, y9~10
-	k9s2 = { rect = { 1, 16, 1, 26 }, band = "lower", prop = "HangBar" }, -- 서쪽 배관 통로 · 지하2층 서쪽 끝 한 줄 통로(천장 배관)
+	k9s2 = { rect = { 3, 16, 3, 23 }, band = "lower", prop = "HangBar" }, -- 서쪽 배관 통로 · 지하2층 서쪽 끝 한 줄 통로(천장 배관)
 	k9s3 = { rect = { 4, 18, 22, 19 }, band = "lower", prop = nil }, -- 지하2층 주차 줄 · 주차된 차(K) 줄, y18~19
 	k9s4 = { rect = { 11, 12, 26, 13 }, band = nil, prop = nil }, -- 북쪽 아래 주차 줄 · 주차된 차(Q) 줄, y12~13
 	k10s1 = { rect = { 22, 4, 24, 8 }, band = "upper", prop = nil }, -- 필름 보관실 · 필름 보관 작은 방
