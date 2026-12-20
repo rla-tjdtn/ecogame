@@ -590,7 +590,16 @@ function JumpScare.play(scream: (() -> ())?, kind: string?, sprite: Sprite?, cre
 
 	gui.Enabled = true
 	clearCreatureView()
-	local has3D = creatureModel ~= nil and JumpScare.buildCreature(creatureModel :: Model, creaturePose)
+	-- (괴물 장면을 짓다 오류가 나도 검은 화면이 남지 않게: 실패하면 그림(sprite)으로)
+	local has3D = false
+	if creatureModel ~= nil then
+		local ok, r = pcall(JumpScare.buildCreature, creatureModel :: Model, creaturePose)
+		has3D = ok and r == true
+		if not ok then
+			warn("[JumpScare] creature view failed: " .. tostring(r))
+			clearCreatureView()
+		end
+	end
 	creatureImg.Visible = sprite ~= nil and not has3D
 	if has3D then
 		for _, c in face:GetChildren() do

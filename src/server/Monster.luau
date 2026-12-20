@@ -1292,7 +1292,14 @@ end
 
 -- 경로 계산(양보 있음). 성공하면 true
 function Monster.pathTo(self: Monster, rawGoal: Vector3): boolean
+	-- (방금 길 찾기에 실패했으면 0.4초는 다시 하지 않는다: 길이 끊긴 자리에서 배회·조사·수색이 0.1초마다 경로 계산을 4번씩 했다)
+	local pf = (self :: any).pathFailUntil
+	if pf and os.clock() < pf then
+		return false
+	end
 	self.lastRepath = os.clock()
+	-- (경로 계산은 기다린다: 그사이 소리·숨기·잡기가 새 목표를 주면 늦게 끝난 옛 경로로 덮어쓰지 않는다)
+	local gen = (self :: any).orderGen or 0
 	-- 목표를 바닥 높이로 내린다(소리 위치는 머리 높이일 수 있다)
 	local goal = rawGoal
 	local down = workspace:Raycast(rawGoal + Vector3.new(0, 1, 0), Vector3.new(0, -14, 0), self.rayParams)
@@ -1311,6 +1318,9 @@ function Monster.pathTo(self: Monster, rawGoal: Vector3): boolean
 		return ok and self.alive and self.path.Status == Enum.PathStatus.Success
 	end
 	local function take(final: boolean): boolean
+		if ((self :: any).orderGen or 0) ~= gen then
+			return true -- (새 명령이 이미 목표·경로를 정했다: 그대로 둔다)
+		end
 		self.waypoints = self.path:GetWaypoints()
 		self.wp = math.min(2, #self.waypoints)
 		self.goal = goal
@@ -1333,8 +1343,11 @@ function Monster.pathTo(self: Monster, rawGoal: Vector3): boolean
 			end
 		end
 	end
-	self.waypoints = {}
-	self.wp = 1
+	if ((self :: any).orderGen or 0) == gen then
+		self.waypoints = {}
+		self.wp = 1
+	end
+	;(self :: any).pathFailUntil = os.clock() + 0.4
 	return false
 end
 
@@ -1477,6 +1490,7 @@ function Monster.startChase(self: Monster, p: Player, pos: Vector3)
 	self.lastSeen = os.clock()
 	self.lastKnown = pos
 	self.pullSpot = nil
+	;(self :: any).orderGen = ((self :: any).orderGen or 0) + 1
 	self:setState("Chase")
 end
 
@@ -1488,8 +1502,10 @@ function Monster.onHide(self: Monster, p: Player, front: Vector3)
 	if self.state == "Chase" and self.target == p and os.clock() - self.lastSeen <= Config.Hide.SeenWindow then
 		self:note("saw " .. p.Name .. " hide")
 		self.pullSpot = front
+		;(self :: any).pullUntil = os.clock() + 10 -- (그 앞에 끝내 못 가면 10초 뒤 포기: 예전엔 영영 쫓았다)
 		self.lastKnown = front
 		self.waypoints = {}
+		;(self :: any).orderGen = ((self :: any).orderGen or 0) + 1
 	end
 end
 
@@ -1512,6 +1528,7 @@ function Monster.investigate(self: Monster, pos: Vector3)
 		end
 	end
 	self.searchCenter = pos
+	;(self :: any).orderGen = ((self :: any).orderGen or 0) + 1
 	if self.state == "Wander" then
 		self:setState("Alert")
 		self.alertUntil = os.clock() + MC.AlertTime
@@ -1661,9 +1678,9 @@ function Monster.unstickSpot(self: Monster): Vector3?
 		return hit and hit.Position + Vector3.new(0, lift, 0)
 	end
 	local ahead = (self :: any).stuckAhead
-	if ahead and (ahead - my).Magnitude > 2 and (ahead - my).Magnitude < 14 then
+	if ahead and (ahead - my).Magnitude > 2 and (ahead - my).Magnitude < 14 and not Monster.isSafe(ahead) then
 		local g = grounded(ahead)
-		if g then
+		if g and workspace:Raycast(my, g - my, self.rayParams) == nil then
 			return g
 		end
 	end
@@ -1715,6 +1732,7 @@ function Monster.checkStuck(self: Monster, moving: boolean)
 	local hugging = self.state == "Chase" and trp ~= nil and (trp.Position - self.root.Position).Magnitude < 5
 	if not moving or self.hum.WalkSpeed <= 0 or hugging then
 		self.stuck = 0
+		S.stuckAhead = nil
 		return
 	end
 	if moved < 0.8 then
@@ -1792,6 +1810,7 @@ function Monster.checkStuck(self: Monster, moving: boolean)
 		-- (조금 움직였다 다시 막히기를 되풀이: 막힌 자리에서 3 스터드 넘게 벗어나야 막힘이 풀린 것으로 본다)
 	else
 		self.stuck = 0
+		S.stuckAhead = nil -- (풀렸다: 예전 막힘 자리를 다음 막힘 때 쓰지 않게)
 	end
 end
 
@@ -1852,11 +1871,16 @@ function Monster.tick(self: Monster)
 			end
 		end
 		local hidden = t:GetAttribute("Hidden") == true
+		if hidden and self.pullSpot and now > ((self :: any).pullUntil or math.huge) then
+			self:note("gave up pulling " .. t.Name)
+			self.pullSpot = nil -- (아래 놓침 판정으로: 조사·수색)
+		end
 		if hidden and self.pullSpot then
 			-- 숨는 걸 봤다: 그 앞으로 가서 끌어낸다
 			local front = self.pullSpot
 			local flat = Vector3.new(front.X - self.root.Position.X, 0, front.Z - self.root.Position.Z).Magnitude
-			if flat < 4.5 then
+			-- (높이·안전 구역도 본다: 2층 사물함 아래 1층을 지나가며 바닥 너머로 끌어내지 않게)
+			if flat < 4.5 and math.abs(feetOf(self).Y - front.Y) < 4 and not Monster.isSafe(front) and t:GetAttribute("Status") == "Alive" then
 				self:note("pulled out " .. t.Name)
 				self.pullSpot = nil
 				Hiding.exit(t)
@@ -2441,6 +2465,7 @@ function Monster.flowerHear(self: Monster, pos: Vector3, radius: number, kind: s
 	local goal = rushGoal(self, pos)
 	self.goal = goal
 	self.waypoints = {}
+	;(self :: any).orderGen = ((self :: any).orderGen or 0) + 1
 	if self.state == "Dormant" then
 		-- 깨어난다: 쉿(Alert 특수 소리) + 꽃잎을 펼친다, 펼치는 동안은 멈춰 있다
 		self:note("woke to sonar")
@@ -2584,6 +2609,11 @@ function Monster.checkCatch(self: Monster)
 	if (self.kind == "doppel" and self.form ~= "Beast") or (self.kind == "flower" and self.form ~= "Open") then
 		return
 	end
+	-- (음파에 얼어붙은 서브 괴물은 잡지 않는다: 멈춰 있는데 옆을 지나가면 잡혔다)
+	local fu = self.cdata and (self.cdata :: any).frozenUntil
+	if fu and os.clock() < fu then
+		return
+	end
 	local my = self.root.Position
 	for _, e in alivePlayers() do
 		local p = e.root.Position
@@ -2602,6 +2632,8 @@ function Monster.checkCatch(self: Monster)
 			self.searchUntil = os.clock() + MC.SearchTime
 			self:setState("Search")
 			self.waypoints = {}
+			;(self :: any).orderGen = ((self :: any).orderGen or 0) + 1
+			break -- (한 프레임에 한 명만: 붙어 있던 셋이 같은 프레임에 다 잡히지 않게)
 		end
 	end
 end

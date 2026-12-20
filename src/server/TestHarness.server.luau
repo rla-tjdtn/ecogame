@@ -3873,6 +3873,12 @@ task.spawn(function()
 			require(script.Parent.TestNetAudio)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
 		elseif args.Test == "whatshere" or args.Test == "nookqa" then
 			require(script.Parent.TestAudit)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
+		elseif args.Test == "uiqa" then
+			require(script.Parent.TestUI)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, waitFor = waitFor, R = R, args = args })
+		elseif args.Test == "netqa" then
+			require(script.Parent.TestNet)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, waitFor = waitFor, R = R, args = args })
+		elseif args.Test == "marathon" then
+			require(script.Parent.TestMarathon)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, waitFor = waitFor, R = R, args = args })
 		elseif args.Test == "playthru" or args.Test == "placeqa" then
 			require(script.Parent.TestPlay)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, waitFor = waitFor, routeWalkable = routeWalkable, R = R, args = args })
 		elseif args.Test == "safeqa" or args.Test == "safeshot" or args.Test == "dotshot" then

@@ -66,8 +66,18 @@ barFill.Parent = barBack
 
 -- 스테이지 이름(왼쪽 위, 흐리게)
 local stageLabel = label(gui, "", 14, UDim2.fromOffset(18, 14), Vector2.zero)
+stageLabel.Name = "StageName"
 stageLabel.TextXAlignment = Enum.TextXAlignment.Left
 stageLabel.TextTransparency = 0.45
+-- (로비에서는 감춘다: 휴대폰 로비 패널이 왼쪽에 서서 좁은 화면에서 겹쳤다. 로비는 패널이 이미 보여 준다)
+do
+	local RS = game:GetService("ReplicatedStorage")
+	local function syncStageLabel()
+		stageLabel.Visible = RS:GetAttribute("RoundState") ~= "Lobby"
+	end
+	RS:GetAttributeChangedSignal("RoundState"):Connect(syncStageLabel)
+	syncStageLabel()
+end
 
 -- 가운데 큰 제목(스테이지 시작 시 잠깐)
 local title = label(gui, "", 26, UDim2.fromScale(0.5, 0.36), Vector2.new(0.5, 0.5), true)
@@ -76,6 +86,7 @@ title.Size = UDim2.fromOffset(900, 40)
 
 -- 짧은 안내(가운데 아래)
 local hint = label(gui, "", 15, UDim2.new(0.5, 0, 0.5, 46), Vector2.new(0.5, 0))
+hint.Name = "Hint"
 hint.TextTransparency = 1
 -- (긴 목표 안내가 휴대폰 화면 밖으로 넘치지 않게: 화면 폭 안에서 두 줄까지 줄바꿈)
 hint.Size = UDim2.new(0.9, 0, 0, 44)
@@ -87,6 +98,7 @@ hintMax.Parent = hint
 
 -- 상호작용 안내
 local prompt = label(gui, "", 15, UDim2.new(0.5, 0, 0.5, 26), Vector2.new(0.5, 0))
+prompt.Name = "Prompt"
 prompt.TextTransparency = 0.2
 prompt.Visible = false
 
@@ -102,7 +114,8 @@ local ovTitle = label(overlay, "", 40, UDim2.fromScale(0.5, 0.44), Vector2.new(0
 ovTitle.Size = UDim2.fromOffset(900, 56)
 ovTitle.ZIndex = 11
 ovTitle.TextTransparency = 1
-local ovSub = label(overlay, "", 16, UDim2.fromScale(0.5, 0.53), Vector2.new(0.5, 0.5))
+-- (제목 바로 아래에 붙인다: 예전 0.53 비율 자리는 큰 화면(4K)에서 가운데 아래 안내 글(0.5 + 46)과 겹쳤다)
+local ovSub = label(overlay, "", 16, UDim2.new(0.5, 0, 0.44, 44), Vector2.new(0.5, 0.5))
 ovSub.Size = UDim2.fromOffset(900, 24)
 ovSub.ZIndex = 11
 ovSub.TextColor3 = Color3.fromRGB(160, 160, 160)
@@ -110,6 +123,7 @@ ovSub.TextTransparency = 1
 
 -- 관전 안내(아래쪽)
 local spectate = label(gui, "", 14, UDim2.new(0.5, 0, 1, -40), Vector2.new(0.5, 0.5))
+spectate.Name = "Spectate"
 spectate.TextColor3 = Color3.fromRGB(170, 170, 170)
 spectate.Visible = false
 

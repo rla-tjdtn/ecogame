@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Config = require(ReplicatedStorage.Shared.Config)
+local MobileUI = require(script.Parent:WaitForChild("MobileUI"))
 
 local KeyHUD = {}
 local player = Players.LocalPlayer
@@ -30,14 +31,20 @@ local function makeLabel(y: number, size: number): TextLabel
 	return l
 end
 local label = makeLabel(18, 18)
+label.Name = "Objective"
+label.Size = UDim2.fromOffset(460, 28) -- (오른쪽 맞춤이라 긴 목표 글은 왼쪽으로 자란다: 칸을 글 길이만큼)
 local livesLabel = makeLabel(46, 18)
+livesLabel.Name = "Lives"
 local hintLabel = makeLabel(74, 15) -- (마지막 열쇠 힌트 안내)
+hintLabel.Name = "HintText"
+hintLabel.Size = UDim2.fromOffset(460, 25)
 hintLabel.TextColor3 = Color3.fromRGB(239, 200, 110)
 hintLabel.Visible = false
 
 local safeLabel = Instance.new("TextLabel")
+safeLabel.Name = "SafeZone"
 safeLabel.AnchorPoint = Vector2.new(0.5, 0)
-safeLabel.Position = UDim2.new(0.5, 0, 0, 18)
+safeLabel.Position = UDim2.new(0.5, 0, 0, 52) -- (y 18 은 오른쪽 위 목표 글(길면 왼쪽으로 자람)과 좁은 화면에서 겹쳤다)
 safeLabel.Size = UDim2.fromOffset(420, 26)
 safeLabel.BackgroundTransparency = 1
 safeLabel.Font = Enum.Font.GothamMedium
@@ -105,6 +112,8 @@ local function inSafe(pos: Vector3): boolean
 end
 
 local acc = 0
+local lastPhone: boolean? = nil
+local refreshHint: () -> () = function() end -- (아래에서 정한다)
 RunService.Heartbeat:Connect(function(dt)
 	acc += dt
 	if acc < 0.2 then
@@ -114,6 +123,12 @@ RunService.Heartbeat:Connect(function(dt)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	safeLabel.Visible = Config.SafeZone.Enabled and playing() and root ~= nil and player:GetAttribute("Status") == "Alive" and inSafe(root.Position)
+	-- (휴대폰 버튼이 나중에 켜지거나 꺼져도 힌트 안내 자리·문구를 맞춘다)
+	local phone = MobileUI.state().enabled
+	if phone ~= lastPhone then
+		lastPhone = phone
+		refreshHint()
+	end
 end)
 
 -- 마지막 열쇠 힌트: 준비되면(서버 KeyHintReady) H(휴대폰은 힌트 버튼)로 그 상자 위치를 팀 지도에 표시
@@ -130,14 +145,17 @@ function KeyHUD.requestHint()
 		KeyHint:FireServer()
 	end
 end
-local function refreshHint()
+refreshHint = function()
 	local shown = ReplicatedStorage:GetAttribute("KeyHintPos") ~= nil and ReplicatedStorage:GetAttribute("HasKey") ~= true
 	local what = (ReplicatedStorage:GetAttribute("ObjItem") :: string?) or "열쇠"
+	-- (휴대폰 화면 버튼을 쓰면: 힌트 버튼 안내, 오른쪽 위 지도 버튼 왼쪽에 — 예전엔 지도 버튼에 겹쳤다)
+	local phone = MobileUI.state().enabled
+	hintLabel.Position = if phone then UDim2.new(1, -116, 0, 74) else UDim2.new(1, -24, 0, 74)
 	if KeyHUD.hintAvailable() then
-		hintLabel.Text = if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then ("힌트 버튼 — 목숨 1개로 마지막 " .. what .. " 위치 보기") else ("H — 목숨 1개로 마지막 " .. what .. " 힌트 보기")
+		hintLabel.Text = if phone then ("힌트 버튼 — 목숨 1개로 마지막 " .. what .. " 위치 보기") else ("H — 목숨 1개로 마지막 " .. what .. " 힌트 보기")
 		hintLabel.Visible = true
 	elseif shown and playing() then
-		hintLabel.Text = "마지막 " .. what .. " 위치가 지도(Q)에 표시됨"
+		hintLabel.Text = "마지막 " .. what .. (if phone then " 위치가 지도에 표시됨" else " 위치가 지도(Q)에 표시됨")
 		hintLabel.Visible = true
 	else
 		hintLabel.Visible = false

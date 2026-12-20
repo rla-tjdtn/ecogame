@@ -212,6 +212,11 @@ function Search.toggle(player: Player, spot: Spot, index: number): string
 		return "opened"
 	end
 	task.wait(math.max(0, Config.Key.SearchSeconds - 0.25))
+	-- 뒤지는 동안(0.8초) 잡혀 죽었거나·나갔거나·숨었거나·장이 바뀌었으면 찾지 못한 것으로(물건은 서랍에 그대로).
+	-- (예전: 죽은 뒤 물건이 손에 들어와 — 죽을 때 떨어뜨리기는 이미 지난 뒤 — 꽂을 수 없는 물건이 되어 장이 막혔다)
+	if not c.model.Parent or not player.Parent or player:GetAttribute("Status") ~= "Alive" or player:GetAttribute("Hidden") then
+		return "busy"
+	end
 	c.searched = true
 	if c.hasKey then
 		-- 열쇠 하나 찾음(팀 공유). 다 모으면 출구가 열린다

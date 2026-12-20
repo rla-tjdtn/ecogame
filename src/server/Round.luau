@@ -49,10 +49,25 @@ MapShare.OnServerEvent:Connect(function(p: Player, data: any)
 	if not RateLimit.allow(p, "MapTiles", 4, 10) then
 		return -- (음파가 끝날 때마다 한 번: 1.5초에 한 번 정도)
 	end
+	-- (보낸 사람 둘레에서 음파가 닿을 수 있는 칸만 믿는다: 조작한 클라이언트가 출구 칸을 보내 "출구 발견"을 알리거나
+	--  남의 지도를 엉터리로 채우지 못하게. 음파 반경 + 보고 간격 동안 움직인 거리만큼 여유)
+	local char = p.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return
+	end
+	local reach = Config.Sonar.Radius + 30
+	local rp = root.Position
 	local fresh = {}
 	for i = 1, math.min(#data.tiles, 800) do
 		local k = data.tiles[i]
-		if type(k) == "number" and k == math.floor(k) and k > 0 and k < 200000 and not Round.explored[k] then
+		local near = false
+		if type(k) == "number" and k == math.floor(k) and k > 0 and k < 200000 then
+			local r = k % 100000
+			local cx, cz = (r % 1024 - 1) * 8 + 4, (r // 1024 - 1) * 8 + 4
+			near = (Vector2.new(cx, cz) - Vector2.new(rp.X, rp.Z)).Magnitude <= reach
+		end
+		if near and not Round.explored[k] then
 			Round.explored[k] = true
 			table.insert(fresh, k)
 		end
@@ -388,7 +403,7 @@ function Round.kill(p: Player, why: string?, by: any?)
 	if Round.state == "Lobby" then
 		-- 로비에서는 죽지 않는다(떨어지면 다시 세운다)
 		task.delay(1, function()
-			if Round.state == "Lobby" then
+			if Round.state == "Lobby" and p.Parent then
 				Round.spawnPlayer(p)
 			end
 		end)
@@ -637,6 +652,17 @@ local function homeZone(id: string, nodes: { Vector3 }): Zone?
 	return z
 end
 
+-- 안전 구역 밖 칸(하나도 없으면 전부: 그런 맵은 없지만 빈 목록으로 무작위 뽑기가 깨지지 않게)
+local function outsideSafe(nodes: { Vector3 }): { Vector3 }
+	local out = {}
+	for _, n in nodes do
+		if not Round.inSafe(n) then
+			table.insert(out, n)
+		end
+	end
+	return if #out > 0 then out else nodes
+end
+
 local function nodesIn(nodes: { Vector3 }, z: Zone): { Vector3 }
 	local out = {}
 	for _, n in nodes do
@@ -671,7 +697,8 @@ function Round.spawnCreatures(list: { { id: string, sub: boolean } }, placed: { 
 				table.insert(far, n)
 			end
 		end
-		local pool = if #far > 0 then far elseif #inZ > 0 then inZ else info.nodes
+		-- (구역에 쓸 칸이 없을 때의 마지막 후보도 안전 구역(시작 방) 밖에서만: 예전엔 시작 방에 나타날 수 있었다)
+		local pool = if #far > 0 then far elseif #inZ > 0 then inZ else outsideSafe(info.nodes)
 		local pick = spreadPick(pool, placed, if e.sub then 12 else 40)
 		if e.sub and #inZ > 0 then
 			-- 서브 괴물: 자기 자리 한가운데에서 시작
@@ -721,7 +748,7 @@ function Round.spawnMonsters(count: number)
 		end
 	end
 	if #candidates == 0 then
-		candidates = info.nodes
+		candidates = outsideSafe(info.nodes)
 	end
 	table.sort(candidates, function(a, b)
 		return (a - spawnPos).Magnitude > (b - spawnPos).Magnitude
@@ -944,8 +971,10 @@ function Round.finish(): string
 		RoundEvent:FireAllClients("Clear", { stage = i, nextStage = nextI, nextName = stageDef(nextI).Name, allClear = allClear, toLobby = Round.returnToLobby, seconds = Config.Round.ResultSeconds })
 		Round.stageIndex = nextI
 		Round.lastAllClear = allClear
-		if allClear then
-			Rejoin.gameOver() -- (다 깼다: 끊긴 사람을 이 게임으로 다시 끌어오지 않는다)
+		if allClear and Round.returnToLobby then
+			-- (다 깨고 로비로 돌아가며 끝난다: 끊긴 사람을 이 게임으로 다시 끌어오지 않는다.
+			--  예약 게임 서버는 다 깬 뒤 1장부터 다시 하므로 다시 들어오기를 그대로 둔다 — 예전엔 여기서 꺼져 그 뒤로 끊긴 사람이 못 돌아왔다)
+			Rejoin.gameOver()
 		end
 	else
 		outcome = "Failed"

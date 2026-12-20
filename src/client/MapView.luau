@@ -296,6 +296,7 @@ function Map.load(stage: Instance)
 	lineCount = 0
 	exploredCount = 0
 	exitMark.Visible = false
+	Map.setOpen(false) -- (새 장은 닫힌 지도로: 열린 채 넘어오면 결과·로비 화면을 덮었다)
 	aspect.AspectRatio = if H > 0 then W / H else 1
 	-- 팀이 이미 밝힌 칸을 서버에서 받아 온다(다시 살아나거나 다시 들어와도 지도가 이어진다)
 	currentBuild = stage:GetAttribute("BuildId") :: number?
@@ -362,6 +363,14 @@ end
 function Map.toggle()
 	Map.setOpen(not isOpen)
 end
+
+-- 게임 중이 아니면(결과·로딩·로비) 지도를 닫는다: 지도(DisplayOrder 20)가 STAGE CLEAR·사망·로비 메뉴를 덮고,
+-- 로비에는 휴대폰 지도 버튼이 없어 닫을 수 없었다
+ReplicatedStorage:GetAttributeChangedSignal("RoundState"):Connect(function()
+	if isOpen and ReplicatedStorage:GetAttribute("RoundState") ~= "Playing" then
+		Map.setOpen(false)
+	end
+end)
 
 function Map.state()
 	local shown = 0

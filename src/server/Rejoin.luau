@@ -30,9 +30,10 @@ local function store(): MemoryStoreSortedMap?
 	return map
 end
 
+local ended = false -- (게임이 끝난 뒤에는 새로 기록하지 않는다: 아무도 갱신하지 않아 낡은 기록만 남았다)
 local function write(userId: number)
 	local m = store()
-	if not m or not Rejoin.code then
+	if ended or not m or not Rejoin.code then
 		return
 	end
 	pcall(function()
@@ -79,7 +80,6 @@ function Rejoin.arrived(p: Player)
 end
 
 -- (게임 서버) 게임이 끝났다: 기록을 지워 다시 끌려오지 않게
-local ended = false
 function Rejoin.gameOver()
 	ended = true
 	for userId in Rejoin.roster do

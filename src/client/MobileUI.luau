@@ -114,9 +114,9 @@ local LAYOUT: { Slot } = {
 }
 local hookedJump: Instance? = nil -- (로블록스 점프 버튼: 다시 켜지는 순간 바로 숨긴다)
 local lastVP = Vector2.zero
-local function layout()
+local function layout(fake: Vector2?)
 	local cam = workspace.CurrentCamera
-	local vp = if cam then cam.ViewportSize else Vector2.new(812, 375)
+	local vp = fake or (if cam then cam.ViewportSize else Vector2.new(812, 375))
 	if vp == lastVP then
 		return
 	end
@@ -236,6 +236,16 @@ RunService.Heartbeat:Connect(function(dt)
 		paintToggle(crouchBtn, false)
 	end
 end)
+
+-- (테스트·화면 검사) 그 화면 크기라면 버튼이 어디에 놓이는가: fake 크기로 배치(nil 이면 실제 화면으로 되돌림)
+function MobileUI.layoutFor(fake: Vector2?)
+	lastVP = Vector2.zero
+	layout(fake)
+	if not fake then
+		lastVP = Vector2.zero
+		layout()
+	end
+end
 
 -- (테스트) 보이는 버튼 이름
 function MobileUI.state()

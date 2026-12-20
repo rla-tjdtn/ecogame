@@ -59,9 +59,11 @@ function SearchLook.use(): boolean
 end
 
 UserInputService.InputBegan:Connect(function(input, processed)
-	if input.KeyCode == Enum.KeyCode.E and current then
-		SearchLook.use()
+	-- (채팅 입력 중의 e 는 무시. 판정은 누른 순간의 조준으로 — Main 의 E(문·숨는 곳)와 같은 기준이라 둘이 함께 일어나지 않는다)
+	if processed or input.KeyCode ~= Enum.KeyCode.E then
+		return
 	end
+	SearchLook.use()
 end)
 
 local Perf = require(script.Parent:WaitForChild("Perf"))

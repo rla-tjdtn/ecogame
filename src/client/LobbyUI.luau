@@ -34,6 +34,43 @@ panel.BackgroundColor3 = Color3.new(0, 0, 0)
 panel.BackgroundTransparency = 0.15
 panel.BorderSizePixel = 0
 panel.Parent = gui
+-- 작은 화면(휴대폰 가로 800×360 등)에서 패널이 위아래로 잘리지 않게 줄인다
+local panelScale = Instance.new("UIScale")
+panelScale.Parent = panel
+local MobileUI = require(script.Parent:WaitForChild("MobileUI"))
+local fakeVP: Vector2? = nil -- (테스트·화면 검사: 그 크기라면)
+local function fitPanel()
+	local cam = workspace.CurrentCamera
+	local vp = fakeVP or (if cam then cam.ViewportSize else Vector2.new(1920, 1080))
+	panelScale.Scale = math.clamp(math.min((vp.Y - 24) / 420, (vp.X * 0.62) / 560), 0.45, 1)
+	-- 휴대폰 화면 버튼(음파·달리기·웅크리기·방 메뉴)은 오른쪽에 있다: 버튼을 쓰면 패널을 왼쪽에 둔다(예전엔 버튼이 패널을 덮어
+	-- 참가·난이도 버튼을 누르면 음파가 나가거나 달리기가 켜졌다)
+	local phone = MobileUI.state().enabled
+	panel.AnchorPoint = if phone then Vector2.new(0, 0.5) else Vector2.new(1, 0.5)
+	panel.Position = if phone then UDim2.new(0, 24, 0.5, 0) else UDim2.new(1, -24, 0.5, 0)
+end
+fitPanel()
+local function watchCam()
+	local cam = workspace.CurrentCamera
+	if cam then
+		cam:GetPropertyChangedSignal("ViewportSize"):Connect(fitPanel)
+	end
+	fitPanel()
+end
+watchCam()
+workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchCam)
+-- (휴대폰 버튼이 켜지거나 꺼지면 패널 자리를 다시)
+local lastPhone: boolean? = nil
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		local phone = MobileUI.state().enabled
+		if phone ~= lastPhone then
+			lastPhone = phone
+			fitPanel()
+		end
+	end
+end)
 local stroke = Instance.new("UIStroke")
 stroke.Color = GREY
 stroke.Thickness = 1
@@ -279,6 +316,12 @@ function LobbyUI.click(text: string): boolean
 	return false
 end
 
+-- (테스트·화면 검사) 그 화면 크기라면 패널 크기(nil 이면 실제 화면으로)
+function LobbyUI.fitFor(vp: Vector2?)
+	fakeVP = vp
+	fitPanel()
+end
+
 -- 메뉴가 열려 마우스가 풀려 있는가(커서 표시 여부)
 function LobbyUI.mouseFree(): boolean
 	return modal.Visible
@@ -294,7 +337,7 @@ function LobbyUI.state()
 end
 
 UserInputService.InputBegan:Connect(function(input, processed)
-	if input.KeyCode == Enum.KeyCode.Tab and inLobby() then
+	if not processed and input.KeyCode == Enum.KeyCode.Tab and inLobby() then
 		LobbyUI.setMenu(not menuOpen)
 	end
 end)

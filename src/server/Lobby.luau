@@ -87,6 +87,11 @@ local function join(p: Player, r: Room): boolean
 			message(p, "방장의 친구만 들어올 수 있는 방입니다")
 			return false
 		end
+		-- (친구 확인은 웹 요청이라 기다린다: 그사이 방이 시작·가득·사라졌을 수 있다)
+		if rooms[r.id] ~= r or r.started or #r.members >= Config.Lobby.MaxPlayers or not p.Parent or Round.state ~= "Lobby" then
+			message(p, "방에 들어갈 수 없습니다")
+			return false
+		end
 	end
 	leave(p)
 	table.insert(r.members, p)
@@ -112,6 +117,10 @@ function Lobby.startLocal(r: Room)
 		rooms[id] = nil
 	end
 	publish()
+	-- (게임 흐름이 첫 장을 열기 전 대기(FirstStartDelay) 동안 로비 상태로 남으면 그사이 또 방을 만들어 시작해
+	--  게임 흐름이 둘 돌았다: 지금 바로 로비가 아님으로 바꿔 방 동작을 막는다)
+	Round.state = "Loading"
+	ReplicatedStorage:SetAttribute("RoundState", "Loading")
 	Round.members = members
 	ReplicatedStorage:SetAttribute("Difficulty", if r.hard then "Hard" else "Normal")
 	Round.returnToLobby = true

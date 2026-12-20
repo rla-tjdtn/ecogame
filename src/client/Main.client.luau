@@ -128,10 +128,10 @@ local function tryBuild()
 	end
 	building = true
 	task.spawn(function()
-		-- 모든 파트가 복제될 때까지
+		-- 모든 파트가 복제될 때까지(그사이 다음 장으로 바뀌어 이 폴더가 지워지면 기다리지 않는다)
 		local want = (stage:GetAttribute("PartCount") :: number?) or 0
 		local t0 = os.clock()
-		while os.clock() - t0 < 20 do
+		while os.clock() - t0 < 20 and stage.Parent do
 			local n = 0
 			for _, d in stage:GetDescendants() do
 				if d:IsA("BasePart") then
@@ -143,15 +143,25 @@ local function tryBuild()
 			end
 			task.wait(0.2)
 		end
-		Pulses.clear()
-		Lines.clear()
-		DoppelFx.clear()
-		Reveal.clear()
-		World.build(stage)
-		MapView.load(stage)
-		task.spawn(Lines.prewarm, Config.Sonar.PoolSize) -- 선 파트를 풀 크기까지 미리 만들기(음파 도중 새로 만들면 그 프레임이 끊긴다)
+		-- (도중 오류가 나도 building 이 true 로 남아 다음 장을 영영 못 짓는 일이 없게 pcall)
+		local ok, err = pcall(function()
+			if not stage.Parent then
+				return -- (이미 다음 장으로 바뀌었다: 아래 tryBuild 가 새 장을 짓는다)
+			end
+			Pulses.clear()
+			Lines.clear()
+			DoppelFx.clear()
+			Reveal.clear()
+			World.build(stage)
+			MapView.load(stage)
+			task.spawn(Lines.prewarm, Config.Sonar.PoolSize) -- 선 파트를 풀 크기까지 미리 만들기(음파 도중 새로 만들면 그 프레임이 끊긴다)
+		end)
 		building = false
-		if stage:GetAttribute("BuildId") ~= World.buildId then
+		if not ok then
+			warn("[Sonar] stage build failed: " .. tostring(err))
+		end
+		-- (짓는 동안 새 장이 왔으면 그 장을 짓는다: tryBuild 는 이미 지은 장이면 그냥 돌아간다. 같은 장이 실패했으면 되풀이하지 않는다)
+		if ok or workspace:FindFirstChild("Stage") ~= stage then
 			tryBuild()
 		end
 	end)
@@ -244,6 +254,10 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		return
 	end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		-- (로비 메뉴가 열려 마우스가 풀려 있으면 클릭은 메뉴용: 음파를 쏘지 않는다)
+		if LobbyUI.mouseFree() then
+			return
+		end
 		if spectating() then
 			spectateIndex += 1
 		else
@@ -263,6 +277,9 @@ end
 local shownPrompt: ProximityPrompt? = nil
 ProximityPromptService.PromptShown:Connect(function(prompt)
 	if prompt.Style == Enum.ProximityPromptStyle.Custom then
+		-- E 는 아래 한 곳에서 처리한다(조준한 서랍이 먼저, 아니면 이 안내). 안내의 E 를 그대로 두면 서랍을 보며 E 를 눌러도
+		-- 옆 사물함에 숨거나 문이 같이 열렸다(이 클라이언트에서만 바꾼다)
+		prompt.KeyboardKeyCode = Enum.KeyCode.Unknown
 		shownPrompt = prompt
 		UI.setPrompt(promptText(prompt))
 		local function refresh()
@@ -310,6 +327,7 @@ end
 MobileUI.canInteract = function(): boolean
 	return SearchLook.target() ~= nil or shownPrompt ~= nil
 end
+local holdSeq = 0
 MobileUI.onInteract = function()
 	-- 조준한 서랍·뚜껑이 먼저(E 와 같다), 아니면 지금 안내 중인 문·숨는 곳
 	if SearchLook.target() then
@@ -319,12 +337,39 @@ MobileUI.onInteract = function()
 	local pr = shownPrompt
 	if pr then
 		pr:InputHoldBegin()
-		-- (꾹 눌러야 하는 것(장치에 꽂기)은 그 시간만큼 누르고 있는다)
+		-- (꾹 눌러야 하는 것(장치에 꽂기)은 그 시간만큼 누르고 있는다. 빨리 두 번 누르면 앞 누름의 끝이 뒤 누름을 끊지 않게 번호로)
+		holdSeq += 1
+		local mine = holdSeq
 		task.delay(pr.HoldDuration + 0.1, function()
-			pr:InputHoldEnd()
+			if holdSeq == mine then
+				pr:InputHoldEnd()
+			end
 		end)
 	end
 end
+
+-- 키보드 E: 조준한 서랍·뚜껑(SearchLook 이 처리)이 없을 때만 지금 안내 중인 문·숨는 곳·장치를 누른다(떼면 뗀다)
+local heldPrompt: ProximityPrompt? = nil
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed or input.KeyCode ~= Enum.KeyCode.E then
+		return
+	end
+	if SearchLook.target() then
+		return
+	end
+	local pr = shownPrompt
+	if pr and pr.Enabled then
+		heldPrompt = pr
+		pr:InputHoldBegin()
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.E and heldPrompt then
+		local pr = heldPrompt
+		heldPrompt = nil
+		pr:InputHoldEnd()
+	end
+end)
 MobileUI.onMap = function()
 	MapView.toggle()
 end
@@ -605,7 +650,7 @@ RunService.RenderStepped:Connect(function(dt)
 					specCF = (specCF :: CFrame):Lerp(want, 1 - math.exp(-dt * 10))
 				end
 				cam.CFrame = specCF :: CFrame
-				UI.setSpectate("관전 중: " .. t.DisplayName .. "   (좌클릭: 대상 변경)")
+				UI.setSpectate("관전 중: " .. t.DisplayName .. (if MobileUI.state().enabled then "   (다음 사람 버튼: 대상 변경)" else "   (좌클릭: 대상 변경)"))
 			end
 		else
 			UI.setSpectate("관전할 생존자가 없습니다")
@@ -939,6 +984,18 @@ task.spawn(function()
 				end
 			end
 			return n
+		elseif cmd == "uiLayout" then
+			-- (테스트·화면 검사) arg = Vector2 화면 크기: 그 크기에서 보이는 글·버튼·패널 위치
+			return require(script.Parent:WaitForChild("UILayoutQA")).measure(arg :: Vector2, MobileUI, LobbyUI)
+		elseif cmd == "fireRemote" then
+			-- (테스트·네트워크 검사) arg = { 이름, 값... }: 그 RemoteEvent 를 그대로 보낸다(잘못된 값·늦은 값 흉내)
+			local t = arg :: { any }
+			local ev = Remotes:FindFirstChild(t[1]) :: RemoteEvent?
+			if ev then
+				ev:FireServer(table.unpack(t, 2, t.n or #t))
+				return true
+			end
+			return false
 		elseif cmd == "linesDump" then
 			-- (테스트) arg = { p, r, maxLen }: 그 근처 켜진 선 목록(짧은 것부터)
 			local t = arg :: { any }

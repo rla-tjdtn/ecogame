@@ -166,7 +166,8 @@ function Doors.create(parent: Instance, hingeBottom: Vector3, along: Vector3, wi
 	}
 	table.insert(doors, d)
 	prompt.Triggered:Connect(function(player)
-		if player:GetAttribute("Status") ~= "Alive" then
+		-- (숨은 사람은 문을 못 연다: 다른 동작(꽂기·줍기·뒤지기·음파)도 숨으면 막혀 있다)
+		if player:GetAttribute("Status") ~= "Alive" or player:GetAttribute("Hidden") then
 			return
 		end
 		Doors.toggle(d, player)
