@@ -19319,7 +19319,8 @@ function Doors.create(parent: Instance, hingeBottom: Vector3, along: Vector3, wi
 	}
 	table.insert(doors, d)
 	prompt.Triggered:Connect(function(player)
-		if player:GetAttribute("Status") ~= "Alive" then
+		-- (숨은 사람은 문을 못 연다: 다른 동작(꽂기·줍기·뒤지기·음파)도 숨으면 막혀 있다)
+		if player:GetAttribute("Status") ~= "Alive" or player:GetAttribute("Hidden") then
 			return
 		end
 		Doors.toggle(d, player)
@@ -21006,6 +21007,11 @@ local function join(p: Player, r: Room): boolean
 			message(p, "방장의 친구만 들어올 수 있는 방입니다")
 			return false
 		end
+		-- (친구 확인은 웹 요청이라 기다린다: 그사이 방이 시작·가득·사라졌을 수 있다)
+		if rooms[r.id] ~= r or r.started or #r.members >= Config.Lobby.MaxPlayers or not p.Parent or Round.state ~= "Lobby" then
+			message(p, "방에 들어갈 수 없습니다")
+			return false
+		end
 	end
 	leave(p)
 	table.insert(r.members, p)
@@ -21031,6 +21037,10 @@ function Lobby.startLocal(r: Room)
 		rooms[id] = nil
 	end
 	publish()
+	-- (게임 흐름이 첫 장을 열기 전 대기(FirstStartDelay) 동안 로비 상태로 남으면 그사이 또 방을 만들어 시작해
+	--  게임 흐름이 둘 돌았다: 지금 바로 로비가 아님으로 바꿔 방 동작을 막는다)
+	Round.state = "Loading"
+	ReplicatedStorage:SetAttribute("RoundState", "Loading")
 	Round.members = members
 	ReplicatedStorage:SetAttribute("Difficulty", if r.hard then "Hard" else "Normal")
 	Round.returnToLobby = true
@@ -22972,7 +22982,14 @@ end
 
 -- 경로 계산(양보 있음). 성공하면 true
 function Monster.pathTo(self: Monster, rawGoal: Vector3): boolean
+	-- (방금 길 찾기에 실패했으면 0.4초는 다시 하지 않는다: 길이 끊긴 자리에서 배회·조사·수색이 0.1초마다 경로 계산을 4번씩 했다)
+	local pf = (self :: any).pathFailUntil
+	if pf and os.clock() < pf then
+		return false
+	end
 	self.lastRepath = os.clock()
+	-- (경로 계산은 기다린다: 그사이 소리·숨기·잡기가 새 목표를 주면 늦게 끝난 옛 경로로 덮어쓰지 않는다)
+	local gen = (self :: any).orderGen or 0
 	-- 목표를 바닥 높이로 내린다(소리 위치는 머리 높이일 수 있다)
 	local goal = rawGoal
 	local down = workspace:Raycast(rawGoal + Vector3.new(0, 1, 0), Vector3.new(0, -14, 0), self.rayParams)
@@ -22991,6 +23008,9 @@ function Monster.pathTo(self: Monster, rawGoal: Vector3): boolean
 		return ok and self.alive and self.path.Status == Enum.PathStatus.Success
 	end
 	local function take(final: boolean): boolean
+		if ((self :: any).orderGen or 0) ~= gen then
+			return true -- (새 명령이 이미 목표·경로를 정했다: 그대로 둔다)
+		end
 		self.waypoints = self.path:GetWaypoints()
 		self.wp = math.min(2, #self.waypoints)
 		self.goal = goal
@@ -23013,8 +23033,11 @@ function Monster.pathTo(self: Monster, rawGoal: Vector3): boolean
 			end
 		end
 	end
-	self.waypoints = {}
-	self.wp = 1
+	if ((self :: any).orderGen or 0) == gen then
+		self.waypoints = {}
+		self.wp = 1
+	end
+	;(self :: any).pathFailUntil = os.clock() + 0.4
 	return false
 end
 
@@ -23157,6 +23180,7 @@ function Monster.startChase(self: Monster, p: Player, pos: Vector3)
 	self.lastSeen = os.clock()
 	self.lastKnown = pos
 	self.pullSpot = nil
+	;(self :: any).orderGen = ((self :: any).orderGen or 0) + 1
 	self:setState("Chase")
 end
 
@@ -23168,8 +23192,10 @@ function Monster.onHide(self: Monster, p: Player, front: Vector3)
 	if self.state == "Chase" and self.target == p and os.clock() - self.lastSeen <= Config.Hide.SeenWindow then
 		self:note("saw " .. p.Name .. " hide")
 		self.pullSpot = front
+		;(self :: any).pullUntil = os.clock() + 10 -- (그 앞에 끝내 못 가면 10초 뒤 포기: 예전엔 영영 쫓았다)
 		self.lastKnown = front
 		self.waypoints = {}
+		;(self :: any).orderGen = ((self :: any).orderGen or 0) + 1
 	end
 end
 
@@ -23192,6 +23218,7 @@ function Monster.investigate(self: Monster, pos: Vector3)
 		end
 	end
 	self.searchCenter = pos
+	;(self :: any).orderGen = ((self :: any).orderGen or 0) + 1
 	if self.state == "Wander" then
 		self:setState("Alert")
 		self.alertUntil = os.clock() + MC.AlertTime
@@ -23341,9 +23368,9 @@ function Monster.unstickSpot(self: Monster): Vector3?
 		return hit and hit.Position + Vector3.new(0, lift, 0)
 	end
 	local ahead = (self :: any).stuckAhead
-	if ahead and (ahead - my).Magnitude > 2 and (ahead - my).Magnitude < 14 then
+	if ahead and (ahead - my).Magnitude > 2 and (ahead - my).Magnitude < 14 and not Monster.isSafe(ahead) then
 		local g = grounded(ahead)
-		if g then
+		if g and workspace:Raycast(my, g - my, self.rayParams) == nil then
 			return g
 		end
 	end
@@ -23395,6 +23422,7 @@ function Monster.checkStuck(self: Monster, moving: boolean)
 	local hugging = self.state == "Chase" and trp ~= nil and (trp.Position - self.root.Position).Magnitude < 5
 	if not moving or self.hum.WalkSpeed <= 0 or hugging then
 		self.stuck = 0
+		S.stuckAhead = nil
 		return
 	end
 	if moved < 0.8 then
@@ -23472,6 +23500,7 @@ function Monster.checkStuck(self: Monster, moving: boolean)
 		-- (조금 움직였다 다시 막히기를 되풀이: 막힌 자리에서 3 스터드 넘게 벗어나야 막힘이 풀린 것으로 본다)
 	else
 		self.stuck = 0
+		S.stuckAhead = nil -- (풀렸다: 예전 막힘 자리를 다음 막힘 때 쓰지 않게)
 	end
 end
 
@@ -23532,11 +23561,16 @@ function Monster.tick(self: Monster)
 			end
 		end
 		local hidden = t:GetAttribute("Hidden") == true
+		if hidden and self.pullSpot and now > ((self :: any).pullUntil or math.huge) then
+			self:note("gave up pulling " .. t.Name)
+			self.pullSpot = nil -- (아래 놓침 판정으로: 조사·수색)
+		end
 		if hidden and self.pullSpot then
 			-- 숨는 걸 봤다: 그 앞으로 가서 끌어낸다
 			local front = self.pullSpot
 			local flat = Vector3.new(front.X - self.root.Position.X, 0, front.Z - self.root.Position.Z).Magnitude
-			if flat < 4.5 then
+			-- (높이·안전 구역도 본다: 2층 사물함 아래 1층을 지나가며 바닥 너머로 끌어내지 않게)
+			if flat < 4.5 and math.abs(feetOf(self).Y - front.Y) < 4 and not Monster.isSafe(front) and t:GetAttribute("Status") == "Alive" then
 				self:note("pulled out " .. t.Name)
 				self.pullSpot = nil
 				Hiding.exit(t)
@@ -24121,6 +24155,7 @@ function Monster.flowerHear(self: Monster, pos: Vector3, radius: number, kind: s
 	local goal = rushGoal(self, pos)
 	self.goal = goal
 	self.waypoints = {}
+	;(self :: any).orderGen = ((self :: any).orderGen or 0) + 1
 	if self.state == "Dormant" then
 		-- 깨어난다: 쉿(Alert 특수 소리) + 꽃잎을 펼친다, 펼치는 동안은 멈춰 있다
 		self:note("woke to sonar")
@@ -24264,6 +24299,11 @@ function Monster.checkCatch(self: Monster)
 	if (self.kind == "doppel" and self.form ~= "Beast") or (self.kind == "flower" and self.form ~= "Open") then
 		return
 	end
+	-- (음파에 얼어붙은 서브 괴물은 잡지 않는다: 멈춰 있는데 옆을 지나가면 잡혔다)
+	local fu = self.cdata and (self.cdata :: any).frozenUntil
+	if fu and os.clock() < fu then
+		return
+	end
 	local my = self.root.Position
 	for _, e in alivePlayers() do
 		local p = e.root.Position
@@ -24282,6 +24322,8 @@ function Monster.checkCatch(self: Monster)
 			self.searchUntil = os.clock() + MC.SearchTime
 			self:setState("Search")
 			self.waypoints = {}
+			;(self :: any).orderGen = ((self :: any).orderGen or 0) + 1
+			break -- (한 프레임에 한 명만: 붙어 있던 셋이 같은 프레임에 다 잡히지 않게)
 		end
 	end
 end
@@ -25654,9 +25696,10 @@ local function store(): MemoryStoreSortedMap?
 	return map
 end
 
+local ended = false -- (게임이 끝난 뒤에는 새로 기록하지 않는다: 아무도 갱신하지 않아 낡은 기록만 남았다)
 local function write(userId: number)
 	local m = store()
-	if not m or not Rejoin.code then
+	if ended or not m or not Rejoin.code then
 		return
 	end
 	pcall(function()
@@ -25703,7 +25746,6 @@ function Rejoin.arrived(p: Player)
 end
 
 -- (게임 서버) 게임이 끝났다: 기록을 지워 다시 끌려오지 않게
-local ended = false
 function Rejoin.gameOver()
 	ended = true
 	for userId in Rejoin.roster do
@@ -25787,10 +25829,25 @@ MapShare.OnServerEvent:Connect(function(p: Player, data: any)
 	if not RateLimit.allow(p, "MapTiles", 4, 10) then
 		return -- (음파가 끝날 때마다 한 번: 1.5초에 한 번 정도)
 	end
+	-- (보낸 사람 둘레에서 음파가 닿을 수 있는 칸만 믿는다: 조작한 클라이언트가 출구 칸을 보내 "출구 발견"을 알리거나
+	--  남의 지도를 엉터리로 채우지 못하게. 음파 반경 + 보고 간격 동안 움직인 거리만큼 여유)
+	local char = p.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return
+	end
+	local reach = Config.Sonar.Radius + 30
+	local rp = root.Position
 	local fresh = {}
 	for i = 1, math.min(#data.tiles, 800) do
 		local k = data.tiles[i]
-		if type(k) == "number" and k == math.floor(k) and k > 0 and k < 200000 and not Round.explored[k] then
+		local near = false
+		if type(k) == "number" and k == math.floor(k) and k > 0 and k < 200000 then
+			local r = k % 100000
+			local cx, cz = (r % 1024 - 1) * 8 + 4, (r // 1024 - 1) * 8 + 4
+			near = (Vector2.new(cx, cz) - Vector2.new(rp.X, rp.Z)).Magnitude <= reach
+		end
+		if near and not Round.explored[k] then
 			Round.explored[k] = true
 			table.insert(fresh, k)
 		end
@@ -26126,7 +26183,7 @@ function Round.kill(p: Player, why: string?, by: any?)
 	if Round.state == "Lobby" then
 		-- 로비에서는 죽지 않는다(떨어지면 다시 세운다)
 		task.delay(1, function()
-			if Round.state == "Lobby" then
+			if Round.state == "Lobby" and p.Parent then
 				Round.spawnPlayer(p)
 			end
 		end)
@@ -26375,6 +26432,17 @@ local function homeZone(id: string, nodes: { Vector3 }): Zone?
 	return z
 end
 
+-- 안전 구역 밖 칸(하나도 없으면 전부: 그런 맵은 없지만 빈 목록으로 무작위 뽑기가 깨지지 않게)
+local function outsideSafe(nodes: { Vector3 }): { Vector3 }
+	local out = {}
+	for _, n in nodes do
+		if not Round.inSafe(n) then
+			table.insert(out, n)
+		end
+	end
+	return if #out > 0 then out else nodes
+end
+
 local function nodesIn(nodes: { Vector3 }, z: Zone): { Vector3 }
 	local out = {}
 	for _, n in nodes do
@@ -26409,7 +26477,8 @@ function Round.spawnCreatures(list: { { id: string, sub: boolean } }, placed: { 
 				table.insert(far, n)
 			end
 		end
-		local pool = if #far > 0 then far elseif #inZ > 0 then inZ else info.nodes
+		-- (구역에 쓸 칸이 없을 때의 마지막 후보도 안전 구역(시작 방) 밖에서만: 예전엔 시작 방에 나타날 수 있었다)
+		local pool = if #far > 0 then far elseif #inZ > 0 then inZ else outsideSafe(info.nodes)
 		local pick = spreadPick(pool, placed, if e.sub then 12 else 40)
 		if e.sub and #inZ > 0 then
 			-- 서브 괴물: 자기 자리 한가운데에서 시작
@@ -26459,7 +26528,7 @@ function Round.spawnMonsters(count: number)
 		end
 	end
 	if #candidates == 0 then
-		candidates = info.nodes
+		candidates = outsideSafe(info.nodes)
 	end
 	table.sort(candidates, function(a, b)
 		return (a - spawnPos).Magnitude > (b - spawnPos).Magnitude
@@ -26682,8 +26751,10 @@ function Round.finish(): string
 		RoundEvent:FireAllClients("Clear", { stage = i, nextStage = nextI, nextName = stageDef(nextI).Name, allClear = allClear, toLobby = Round.returnToLobby, seconds = Config.Round.ResultSeconds })
 		Round.stageIndex = nextI
 		Round.lastAllClear = allClear
-		if allClear then
-			Rejoin.gameOver() -- (다 깼다: 끊긴 사람을 이 게임으로 다시 끌어오지 않는다)
+		if allClear and Round.returnToLobby then
+			-- (다 깨고 로비로 돌아가며 끝난다: 끊긴 사람을 이 게임으로 다시 끌어오지 않는다.
+			--  예약 게임 서버는 다 깬 뒤 1장부터 다시 하므로 다시 들어오기를 그대로 둔다 — 예전엔 여기서 꺼져 그 뒤로 끊긴 사람이 못 돌아왔다)
+			Rejoin.gameOver()
 		end
 	else
 		outcome = "Failed"
@@ -27105,6 +27176,11 @@ function Search.toggle(player: Player, spot: Spot, index: number): string
 		return "opened"
 	end
 	task.wait(math.max(0, Config.Key.SearchSeconds - 0.25))
+	-- 뒤지는 동안(0.8초) 잡혀 죽었거나·나갔거나·숨었거나·장이 바뀌었으면 찾지 못한 것으로(물건은 서랍에 그대로).
+	-- (예전: 죽은 뒤 물건이 손에 들어와 — 죽을 때 떨어뜨리기는 이미 지난 뒤 — 꽂을 수 없는 물건이 되어 장이 막혔다)
+	if not c.model.Parent or not player.Parent or player:GetAttribute("Status") ~= "Alive" or player:GetAttribute("Hidden") then
+		return "busy"
+	end
 	c.searched = true
 	if c.hasKey then
 		-- 열쇠 하나 찾음(팀 공유). 다 모으면 출구가 열린다
@@ -33585,6 +33661,12 @@ task.spawn(function()
 			require(script.Parent.TestNetAudio)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
 		elseif args.Test == "whatshere" or args.Test == "nookqa" then
 			require(script.Parent.TestAudit)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, R = R, args = args })
+		elseif args.Test == "uiqa" then
+			require(script.Parent.TestUI)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, waitFor = waitFor, R = R, args = args })
+		elseif args.Test == "netqa" then
+			require(script.Parent.TestNet)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, waitFor = waitFor, R = R, args = args })
+		elseif args.Test == "marathon" then
+			require(script.Parent.TestMarathon)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, waitFor = waitFor, R = R, args = args })
 		elseif args.Test == "playthru" or args.Test == "placeqa" then
 			require(script.Parent.TestPlay)({ ask = ask, check = check, log = log, place = place, readyPlayers = readyPlayers, waitFor = waitFor, routeWalkable = routeWalkable, R = R, args = args })
 		elseif args.Test == "safeqa" or args.Test == "safeshot" or args.Test == "dotshot" then
@@ -33615,6 +33697,522 @@ end)
         </Properties>
       </Item>
       <Item class="ModuleScript" referent="275">
+        <Properties>
+          <string name="Name">TestMarathon</string>
+          <string name="Source"><![CDATA[--!strict
+-- 장시간·스트레스(3차 검수): marathon (env PLAYERS=n, ROUNDS=바퀴 수(기본 2))
+--   실제 게임 흐름(Round.loop)으로 1~10장을 바퀴 수만큼 이어 돈다. 장마다:
+--     · 시작 상태(장 번호, 모두 생존, 목숨 가득, 든 것 0, 장치 0)
+--     · 여럿을 계속 잡았다 살리기(Respawning → 다시 Alive), 한 명은 목숨을 다 잃고 관전(Dead), 나머지가 탈출 → 다음 장
+--     · 3·6·9장: 모두 아웃 → Failed → 같은 장을 목숨 가득으로 다시 → 그다음 탈출
+--   둘째 바퀴는 하드. 마지막 바퀴 10장을 깨면 로비로 돌아가고(returnToLobby), 방 만들기 → 들어오기 → 하드 → 시작으로
+--   다시 1장이 열리는지, 탈출하면 2장으로 가는지 본다.
+--   장마다 서버 인스턴스 수·Lua 힙·클라이언트 게임 트리 수를 남겨 쌓이는지(누수) 본다. 스크립트 오류 0.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+local Config = require(ReplicatedStorage.Shared.Config)
+local Round = require(script.Parent.Round)
+local Lobby = require(script.Parent.Lobby)
+
+return function(ctx)
+	local log, check, ask, waitFor = ctx.log, ctx.check, ctx.ask, ctx.waitFor
+	local args = ctx.args
+	local n = tonumber(args.Players) or 4
+	local laps = math.max(1, tonumber(args.Rounds) or 2)
+	local saved = { lives = Config.Lives.PerStage, delay = Config.Lives.RespawnDelay, first = Config.Round.FirstStartDelay }
+	Config.Lives.PerStage = 3
+	Config.Lives.RespawnDelay = 1
+	Config.Round.FirstStartDelay = 1
+	local function restore()
+		Config.Lives.PerStage = saved.lives
+		Config.Lives.RespawnDelay = saved.delay
+		Config.Round.FirstStartDelay = saved.first
+		Round.returnToLobby = false
+		ReplicatedStorage:SetAttribute("Difficulty", Config.Objective.DefaultDifficulty)
+	end
+
+	local ps0 = ctx.readyPlayers(n)
+	check(string.format("%d player(s) ready", n), ps0 ~= nil)
+	if not ps0 then
+		restore()
+		return
+	end
+	local errAt = #ctx.R.errors
+
+	local function status(p: Player): string
+		return (p:GetAttribute("Status") :: string?) or "?"
+	end
+	local function parts(): { Player }
+		return Round.participants()
+	end
+	local function allAlive(): boolean
+		for _, p in parts() do
+			if status(p) ~= "Alive" or p.Character == nil then
+				return false
+			end
+		end
+		return #parts() > 0
+	end
+	local function srvInst(): number
+		return #workspace:GetDescendants()
+	end
+
+	-- 진행 중인 게임 흐름이 그 장을 열고 모두 살아날 때까지
+	local function waitStage(si: number, secs: number): boolean
+		return waitFor(function()
+			return Round.state == "Playing" and Round.stageIndex == si and allAlive()
+		end, secs) == true
+	end
+
+	-- p 를 목숨이 0 이 될 때까지 잡는다(죽은 상태로 남는다)
+	local function killOut(p: Player)
+		for _ = 1, Config.Lives.PerStage + 1 do
+			if status(p) == "Dead" then
+				break
+			end
+			waitFor(function()
+				return status(p) == "Alive" and p.Character ~= nil
+			end, 6)
+			Round.kill(p, "marathon")
+		end
+	end
+
+	local base: { inst: number, heap: number, cli: number? } = nil :: any
+	local total = laps * #Config.Stages
+	local k = 0
+	Round.stageIndex = 1
+	Round.startStage(1) -- (하네스 게임 흐름이 지금 장을 기다리는 중: 1장부터 다시)
+	for lap = 1, laps do
+		local hard = lap % 2 == 0
+		ReplicatedStorage:SetAttribute("Difficulty", if hard then "Hard" else "Normal")
+		for si = 1, #Config.Stages do
+			k += 1
+			local tag = string.format("L%d st%d %s", lap, si, if hard then "hard" else "normal")
+			local ok = waitStage(si, 60)
+			check(tag .. ": stage opened by the game loop, everyone alive", ok, string.format("state %s idx %s", Round.state, tostring(Round.stageIndex)))
+			if not ok then
+				break
+			end
+			if lap == laps and si == 1 then
+				-- (마지막 바퀴를 다 깨면 로비로. 바퀴가 시작된 뒤에 켠다: 앞 바퀴 10장을 깬 직후 켜면 게임 흐름이 그 결과로 로비로 갔다)
+				Round.returnToLobby = true
+			end
+			local fresh = true
+			for _, p in parts() do
+				if p:GetAttribute("Lives") ~= Config.Lives.PerStage or ((p:GetAttribute("Carry") :: number?) or 0) ~= 0 then
+					fresh = false
+				end
+			end
+			check(tag .. ": full lives, carrying nothing, socket empty", fresh and (ReplicatedStorage:GetAttribute("Keys") or 0) == 0)
+
+			-- 모두 아웃(3·6·9장): Failed → 같은 장을 다시
+			if si % 3 == 0 then
+				for _, p in parts() do
+					task.spawn(killOut, p)
+				end
+				local failed = waitFor(function()
+					return Round.lastOutcome == "Failed" and Round.state ~= "Playing"
+				end, 40)
+				check(tag .. ": everyone out -> Failed", failed == true, string.format("%s %s", tostring(Round.lastOutcome), Round.state))
+				local again = waitStage(si, 40)
+				local full = again
+				for _, p in parts() do
+					if p:GetAttribute("Lives") ~= Config.Lives.PerStage then
+						full = false
+					end
+				end
+				check(tag .. ": same stage restarts with full lives", full, Round.stageIndex)
+				if not again then
+					break
+				end
+			end
+
+			-- 계속 잡혔다 살아나기: 둘째부터 한 번씩(4인이면 셋이 동시에 잡힘)
+			local ps = parts()
+			for i = 2, #ps do
+				Round.kill(ps[i], "marathon")
+			end
+			local back = waitFor(function()
+				return allAlive()
+			end, 15)
+			check(tag .. ": caught players respawn (lives -1)", back == true and (#ps < 2 or ps[2]:GetAttribute("Lives") == Config.Lives.PerStage - 1))
+
+			-- 여럿이면 마지막 사람은 목숨을 다 잃고 관전
+			local spectator: Player? = nil
+			if #ps >= 2 then
+				spectator = ps[#ps]
+				killOut(spectator :: Player)
+				local dead = waitFor(function()
+					return status(spectator :: Player) == "Dead"
+				end, 15)
+				local sp = waitFor(function()
+					local st = ask(spectator :: Player, "stats")
+					return st and st.ui and st.ui.spectate or nil
+				end, 6)
+				check(tag .. ": out of lives -> Dead, spectating, round goes on", dead == true and sp ~= nil and Round.state == "Playing", tostring(sp))
+			end
+
+			-- 남은 사람 탈출 → Clear → 다음 장(마지막 바퀴 10장이면 로비)
+			local cleared0 = Round.lastOutcome
+			for _, p in ps do
+				if p ~= spectator then
+					Round.escape(p)
+				end
+			end
+			local cl = waitFor(function()
+				return Round.state ~= "Playing" and Round.lastOutcome == "Clear"
+			end, 20)
+			check(tag .. ": escape -> Clear", cl == true, tostring(cleared0) .. ">" .. tostring(Round.lastOutcome))
+
+			-- 쌓이는가: 서버 인스턴스·힙, 클라이언트 게임 트리(장마다, 같은 장 사이 비교는 아래 끝에서)
+			local inst, heap = srvInst(), gcinfo()
+			local ic = ask(ps[1], "instcount")
+			-- (게임 트리 밖: GUI·플레이어·RS·소리·조명. workspace 는 장마다 맵이 달라 따로 적는다)
+			local cli = ic and ((ic.gui or 0) + (ic.player or 0) + (ic.rs or 0) + (ic.sound or 0) + (ic.lighting or 0)) or nil
+			log(string.format("[MARA] %d/%d L%d st%d srvInst=%d heapKB=%d cliTree=%s cliWs=%s", k, total, lap, si, inst, heap, tostring(cli), tostring(ic and ic.workspace)))
+			if lap == 1 and si == 1 then
+				base = { inst = inst, heap = heap, cli = cli }
+			elseif lap == laps and si == 1 and base then
+				check("lap " .. lap .. " st1: server instances same as lap 1 st1 (no leak)", math.abs(inst - base.inst) <= 300, string.format("%d -> %d", base.inst, inst))
+				if cli and base.cli then
+					check("lap " .. lap .. " st1: client game tree same as lap 1 st1 (no leak)", math.abs(cli - base.cli) <= 500, string.format("%d -> %d", base.cli, cli))
+				end
+			end
+		end
+	end
+
+	-- 로비로 돌아왔는가 → 방 만들기·들어오기·하드·시작 → 1장 → 탈출 → 2장
+	local inLobby = waitFor(function()
+		return Round.state == "Lobby" and ReplicatedStorage:GetAttribute("Mode") == "Lobby"
+	end, 30)
+	check("after the last lap: back in the lobby", inLobby == true, Round.state)
+	if inLobby then
+		local ps = ctx.readyPlayers(n) or Players:GetPlayers()
+		task.wait(1)
+		local host = ps[1]
+		Lobby.act(host, "create")
+		task.wait(0.6)
+		local rid = host:GetAttribute("RoomId")
+		for i = 2, #ps do
+			Lobby.act(ps[i], "join", rid)
+			task.wait(0.3)
+		end
+		Lobby.act(host, "hard", true)
+		task.wait(0.6)
+		local members = 0
+		for _, p in ps do
+			if p:GetAttribute("RoomId") == rid then
+				members += 1
+			end
+		end
+		check("lobby: room made, everyone joined", rid ~= nil and members == #ps, string.format("room %s members %d", tostring(rid), members))
+		Lobby.act(host, "start")
+		local st1 = waitStage(1, 40)
+		check("lobby start: stage 1 opens for the room (hard)", st1 and ReplicatedStorage:GetAttribute("Difficulty") == "Hard", ReplicatedStorage:GetAttribute("Difficulty"))
+		if st1 then
+			for _, p in parts() do
+				Round.escape(p)
+			end
+			check("after restart: escape -> stage 2", waitStage(2, 30), Round.stageIndex)
+		end
+	end
+
+	local errs = {}
+	for i = errAt + 1, #ctx.R.errors do
+		table.insert(errs, ctx.R.errors[i])
+	end
+	check("no script errors during the marathon", #errs == 0, table.concat(errs, " | "):sub(1, 400))
+	restore()
+end
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="276">
+        <Properties>
+          <string name="Name">TestNet</string>
+          <string name="Source"><![CDATA[--!strict
+-- 네트워크·멀티(3차 검수): netqa (PLAYERS=3)
+--   ① 잘못된 원격 입력(문자·NaN·큰 번호·먼 상자·옛 빌드·먼 출구 칸·게임 중 방 동작·연타)을 실제 클라이언트에서 보내도
+--      상태가 바뀌지 않고 오류가 없다
+--   ② 동시에: 둘이 같은 서랍, 둘이 동시에 꽂기, 둘이 동시에 힌트, 같은 사람 두 번 잡기
+--   ③ 뒤지는 도중(0.8초) 마지막 목숨으로 잡힘 → 물건은 서랍에 남는다 / 뒤지는 도중 장이 바뀜 → 새 장에 물건 없음
+--   ④ 로비: 방장 나가기 → 다음 사람이 방장, 인원 변화, 시작 직후(첫 장 전 대기) 다른 사람이 또 시작 못 함
+--   ⑤ 방에서 시작한 게임에서 방장이 나감(kick) → 남은 사람으로 계속
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+local Config = require(ReplicatedStorage.Shared.Config)
+local Round = require(script.Parent.Round)
+local Search = require(script.Parent.Search)
+local Objective = require(script.Parent.Objective)
+local Lobby = require(script.Parent.Lobby)
+
+local function keySpots(): { { spot: any, idx: number } }
+	local out = {}
+	for _, s in Search.all() do
+		for i, c in s.comps do
+			if c.hasKey then
+				table.insert(out, { spot = s, idx = i })
+			end
+		end
+	end
+	return out
+end
+
+return function(ctx)
+	local log, check, ask, place, waitFor = ctx.log, ctx.check, ctx.ask, ctx.place, ctx.waitFor
+	local n = math.max(3, tonumber(ctx.args.Players) or 3)
+	local saved = { count = Config.Key.Count, req = Config.Key.Required, lives = Config.Lives.PerStage, hint = Config.Key.HintAfter, delay = Config.Lives.RespawnDelay }
+	Config.Key.Count = 3
+	Config.Key.Required = true
+	Config.Lives.PerStage = 3
+	Config.Key.HintAfter = 1
+	Config.Lives.RespawnDelay = 1
+	local function restore()
+		Config.Key.Count = saved.count
+		Config.Key.Required = saved.req
+		Config.Lives.PerStage = saved.lives
+		Config.Key.HintAfter = saved.hint
+		Config.Lives.RespawnDelay = saved.delay
+	end
+	local ps = ctx.readyPlayers(n)
+	check(n .. " players ready", ps ~= nil)
+	if not ps then
+		restore()
+		return
+	end
+	local errAt = #ctx.R.errors
+	local a, b, c = ps[1], ps[2], ps[3]
+	local function carry(p: Player): number
+		return (p:GetAttribute("Carry") :: number?) or 0
+	end
+	local function aliveAll(list: { Player }): boolean
+		return waitFor(function()
+			for _, p in list do
+				if p:GetAttribute("Status") ~= "Alive" or not p.Character then
+					return false
+				end
+			end
+			return true
+		end, 20) == true
+	end
+	local function fresh(si: number)
+		Round.startStage(si)
+		ctx.readyPlayers(n)
+		aliveAll(ps)
+		task.wait(1)
+	end
+
+	-- ① 잘못된 원격 입력
+	fresh(1)
+	local spots = Search.all()
+	local far = spots[#spots]
+	local exitP = (Round.info :: any).exitCFrame.Position
+	local exitKey = (math.floor(exitP.Z / 8) + 1) * 1024 + math.floor(exitP.X / 8) + 1 + (if exitP.Y > 9 then 100000 else 0)
+	place(a, (Round.info :: any).spawns[1].Position + Vector3.new(0, 3, 0))
+	task.wait(0.5)
+	local farOpen0 = far and far.comps[1] and far.comps[1].open
+	local lives0 = a:GetAttribute("Lives")
+	local bad: { { any } } = {
+		{ "SearchAction", "x", "y" },
+		{ "SearchAction", 1e9, 1 },
+		{ "SearchAction", 0 / 0, 0 / 0 },
+		{ "SearchAction", far and far.id or 1, 1 },
+		{ "SearchAction", far and far.id or 1, 1.5 },
+		{ "LookShare", "a", "b" },
+		{ "LookShare", 0 / 0, 0 / 0 },
+		{ "LookShare", math.huge, -math.huge },
+		{ "SetMoveMode", 123 },
+		{ "SetMoveMode", "Fly" },
+		{ "MapShare", { build = -1, tiles = { 1, 2, 3 } } },
+		{ "MapShare", { build = Round.roundId, tiles = { exitKey } } },
+		{ "MapShare", { build = Round.roundId, tiles = "x" } },
+		{ "MapShare", 42 },
+		{ "RoomAction", "create" },
+		{ "RoomAction", "start" },
+		{ "KeyHint" },
+	}
+	for _, args in bad do
+		ask(a, "fireRemote", args)
+	end
+	for _ = 1, 30 do
+		ask(a, "fireRemote", { "SonarFire" })
+	end
+	task.wait(1.5)
+	local yaw = a:GetAttribute("LookYaw")
+	local exitFar = (exitP - (Round.info :: any).spawns[1].Position).Magnitude > Config.Sonar.Radius + 40
+	check("bad remotes: far drawer not opened", far == nil or far.comps[1] == nil or far.comps[1].open == farOpen0)
+	check("bad remotes: look angle never NaN/inf", yaw == nil or (yaw == yaw and math.abs(yaw :: number) < 1e6), tostring(yaw))
+	check("bad remotes: far exit tile from a client does not announce the exit", not exitFar or not Round.exitAnnounced, tostring(exitFar))
+	check("bad remotes: no room made during a game, lives unchanged", a:GetAttribute("RoomId") == nil and a:GetAttribute("Lives") == lives0 and Round.state == "Playing")
+	check("bad remotes: status still Alive", a:GetAttribute("Status") == "Alive")
+
+	-- ② 동시에
+	local keys = keySpots()
+	check("3 items hidden", #keys == 3, #keys)
+	if #keys == 3 then
+		-- 둘이 같은 서랍을 같은 순간에
+		local k1 = keys[1]
+		place(a, k1.spot.front + Vector3.new(0, 3, 0), k1.spot.center)
+		place(b, k1.spot.front + Vector3.new(0.5, 3, 0), k1.spot.center)
+		task.wait(0.4)
+		local ra, rb
+		task.spawn(function()
+			ra = Search.toggle(a, k1.spot, k1.idx)
+		end)
+		task.spawn(function()
+			rb = Search.toggle(b, k1.spot, k1.idx)
+		end)
+		waitFor(function()
+			return ra ~= nil and rb ~= nil
+		end, 5)
+		check("same drawer at once: exactly one finds it", (ra == "key") ~= (rb == "key") and carry(a) + carry(b) == 1 and (ReplicatedStorage:GetAttribute("ObjFound") or 0) == 1, tostring(ra) .. "/" .. tostring(rb))
+
+		-- 뒤지는 도중 마지막 목숨으로 잡힘: 물건은 서랍에 남는다
+		local k2 = keys[2]
+		place(c, k2.spot.front + Vector3.new(0, 3, 0), k2.spot.center)
+		task.wait(0.4)
+		c:SetAttribute("Lives", 1)
+		local rc
+		task.spawn(function()
+			rc = Search.toggle(c, k2.spot, k2.idx)
+		end)
+		task.wait(0.2)
+		Round.kill(c, "netqa")
+		waitFor(function()
+			return rc ~= nil
+		end, 5)
+		check("caught on the last life while searching: no item to the dead, item stays in the drawer", c:GetAttribute("Status") == "Dead" and carry(c) == 0 and k2.spot.comps[k2.idx].hasKey == true and (ReplicatedStorage:GetAttribute("ObjFound") or 0) == 1, string.format("%s carry %d hasKey %s found %s", tostring(rc), carry(c), tostring(k2.spot.comps[k2.idx].hasKey), tostring(ReplicatedStorage:GetAttribute("ObjFound"))))
+
+		-- 둘째 것을 다른 사람이 찾는다(서랍이 열려 있으면 닫고 다시)
+		local finder = if carry(a) > 0 then b else a
+		place(finder, k2.spot.front + Vector3.new(0, 3, 0), k2.spot.center)
+		task.wait(0.4)
+		if k2.spot.comps[k2.idx].open then
+			Search.toggle(finder, k2.spot, k2.idx)
+			task.wait(0.5)
+		end
+		local r2 = Search.toggle(finder, k2.spot, k2.idx)
+		check("item left in the drawer can be found again", r2 == "key" and carry(a) == 1 and carry(b) == 1, tostring(r2))
+
+		-- 둘이 동시에 힌트(마지막 하나 남음): 목숨은 한 번만 준다
+		local ready = waitFor(function()
+			return ReplicatedStorage:GetAttribute("KeyHintReady") == true
+		end, 8)
+		local la, lb = a:GetAttribute("Lives") :: number, b:GetAttribute("Lives") :: number
+		ask(a, "fireRemote", { "KeyHint" })
+		ask(b, "fireRemote", { "KeyHint" })
+		task.wait(1)
+		local spent = (la - (a:GetAttribute("Lives") :: number)) + (lb - (b:GetAttribute("Lives") :: number))
+		check("hint pressed by two at once: one life spent in total", ready == true and spent == 1 and ReplicatedStorage:GetAttribute("KeyHintPos") ~= nil, string.format("ready %s spent %d", tostring(ready), spent))
+
+		-- 둘이 동시에 꽂기
+		local front = Objective.socketFront
+		if front then
+			place(a, front + Vector3.new(0, 3, 0))
+			place(b, front + Vector3.new(0.6, 3, 0))
+			task.wait(0.5)
+			task.spawn(Objective.insert, a)
+			task.spawn(Objective.insert, b)
+			task.wait(0.5)
+			check("two insert at once: both count, nothing lost", ReplicatedStorage:GetAttribute("Keys") == 2 and carry(a) == 0 and carry(b) == 0, tostring(ReplicatedStorage:GetAttribute("Keys")))
+		else
+			check("socket exists", false)
+		end
+
+		-- 같은 사람을 두 괴물이 같은 프레임에 잡음: 목숨 하나만
+		local l0 = a:GetAttribute("Lives") :: number
+		Round.kill(a, "m1")
+		Round.kill(a, "m2")
+		check("caught twice in one frame: one life lost", a:GetAttribute("Lives") == l0 - 1, tostring(a:GetAttribute("Lives")))
+		aliveAll({ a, b })
+
+		-- ③ 뒤지는 도중 장이 바뀜
+		local k3 = keys[3]
+		place(b, k3.spot.front + Vector3.new(0, 3, 0), k3.spot.center)
+		task.wait(0.4)
+		local r3 = "?"
+		task.spawn(function()
+			r3 = Search.toggle(b, k3.spot, k3.idx)
+		end)
+		task.wait(0.15)
+		Round.startStage(10)
+		task.wait(1.2)
+		check("stage changed mid-search: nothing carried into the new stage", carry(b) == 0 and (ReplicatedStorage:GetAttribute("ObjFound") or 0) == 0 and (ReplicatedStorage:GetAttribute("Keys") or 0) == 0, string.format("%s carry %d found %s", r3, carry(b), tostring(ReplicatedStorage:GetAttribute("ObjFound"))))
+		ctx.readyPlayers(n)
+	end
+
+	-- ④ 로비: 방장 나가기·인원 변화·시작 직후 또 시작 못 함
+	-- (하네스 게임 흐름을 스스로 끝낸다: 10장에서 모두 탈출 → 다 깸 → 로비로 가며 돌아감. 직접 로비로 보내면
+	--  하네스 흐름이 남아 방에서 시작한 흐름과 둘이 돈다)
+	if Round.stageIndex ~= 10 then
+		Round.startStage(10)
+	end
+	Round.returnToLobby = true
+	aliveAll(Players:GetPlayers())
+	for _, p in Players:GetPlayers() do
+		Round.escape(p)
+	end
+	local inLobby = waitFor(function()
+		return Round.state == "Lobby"
+	end, 30)
+	ctx.readyPlayers(n)
+	task.wait(1)
+	Lobby.act(a, "create")
+	task.wait(0.4)
+	local rid = a:GetAttribute("RoomId")
+	Lobby.act(b, "join", rid)
+	task.wait(0.4)
+	Lobby.act(c, "join", rid)
+	task.wait(0.4)
+	local room = rid and Lobby.rooms[rid]
+	check("lobby: three in one room", inLobby == true and room ~= nil and #room.members == 3, room and #room.members)
+	Lobby.act(a, "leave")
+	task.wait(0.4)
+	check("host leaves the room: next member becomes host", room ~= nil and room.host == b and #room.members == 2 and a:GetAttribute("RoomId") == nil, room and room.host and room.host.Name)
+	Lobby.act(a, "join", rid)
+	task.wait(0.4)
+	check("re-join: three again, b still host", room ~= nil and #room.members == 3 and room.host == b)
+	Lobby.act(b, "start")
+	-- 첫 장 전 대기 동안 다른 사람(방 목록에서 지워짐)이 또 방을 만들어 시작해도 안 된다
+	task.wait(0.1)
+	Lobby.act(c, "create")
+	task.wait(0.4)
+	Lobby.act(c, "start")
+	check("right after start: no second room can start (one game loop)", Round.state ~= "Lobby" and c:GetAttribute("RoomId") == nil, Round.state)
+	local st1 = waitFor(function()
+		return Round.state == "Playing" and Round.stageIndex == 1 and #Round.participants() == 3
+	end, 30)
+	check("room game started with 3", st1 == true, #Round.participants())
+
+	-- ⑤ 방장(b)이 게임 중 나감 → 남은 둘로 계속
+	if st1 then
+		aliveAll(Round.participants())
+		b:Kick("netqa: host leaves mid-game")
+		local cont = waitFor(function()
+			return b.Parent == nil and #Round.participants() == 2 and Round.state == "Playing"
+		end, 15)
+		check("host leaves mid-game: round goes on with 2", cont == true, string.format("%d %s", #Round.participants(), Round.state))
+		for _, p in Round.participants() do
+			Round.escape(p)
+		end
+		local next2 = waitFor(function()
+			return Round.state == "Playing" and Round.stageIndex == 2
+		end, 30)
+		check("the remaining two clear -> stage 2", next2 == true, Round.stageIndex)
+	end
+
+	local errs = {}
+	for i = errAt + 1, #ctx.R.errors do
+		table.insert(errs, ctx.R.errors[i])
+	end
+	check("no script errors during netqa", #errs == 0, table.concat(errs, " | "):sub(1, 400))
+	Round.returnToLobby = false
+	restore()
+end
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="277">
         <Properties>
           <string name="Name">TestNetAudio</string>
           <string name="Source"><![CDATA[--!nonstrict
@@ -33915,7 +34513,7 @@ end
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="276">
+      <Item class="ModuleScript" referent="278">
         <Properties>
           <string name="Name">TestPlay</string>
           <string name="Source"><![CDATA[--!strict
@@ -34293,7 +34891,7 @@ end
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="277">
+      <Item class="ModuleScript" referent="279">
         <Properties>
           <string name="Name">TestPropMesh</string>
           <string name="Source"><![CDATA[--!nonstrict
@@ -34546,7 +35144,7 @@ end
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="278">
+      <Item class="ModuleScript" referent="280">
         <Properties>
           <string name="Name">TestRemodel</string>
           <string name="Source"><![CDATA[--!strict
@@ -34771,7 +35369,7 @@ end
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="279">
+      <Item class="ModuleScript" referent="281">
         <Properties>
           <string name="Name">TestSafe</string>
           <string name="Source"><![CDATA[--!strict
@@ -34957,7 +35555,7 @@ end
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="280">
+      <Item class="ModuleScript" referent="282">
         <Properties>
           <string name="Name">TestSonarLines</string>
           <string name="Source"><![CDATA[--!nonstrict
@@ -35626,7 +36224,7 @@ end
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="281">
+      <Item class="ModuleScript" referent="283">
         <Properties>
           <string name="Name">TestStuck</string>
           <string name="Source"><![CDATA[--!nonstrict
@@ -36131,15 +36729,139 @@ end
 ]]></string>
         </Properties>
       </Item>
+      <Item class="ModuleScript" referent="284">
+        <Properties>
+          <string name="Name">TestUI</string>
+          <string name="Source"><![CDATA[--!strict
+-- 화면 검사(3차 검수): uiqa
+--   화면 크기(휴대폰 가로 800×360 · 1024×576 · 1366×768 · 1920×1080 · 4K)마다, 장면(게임 중 PC / 게임 중 휴대폰 버튼 /
+--   관전 / 로비 메뉴 열림 PC·휴대폰)마다 보이는 글·버튼·패널의 자리를 계산해(클라이언트 UILayoutQA)
+--   · 글이 칸이나 화면 밖으로 넘치지 않는가 · 서로 다른 UI 끼리 겹치지 않는가 를 본다.
+--   메뉴 열기·닫기를 빠르게 되풀이해도 상태가 맞는가, 지도를 연 채 장이 끝나면 닫히는가도 본다.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage.Shared.Config)
+local Round = require(script.Parent.Round)
+
+local SIZES = { Vector2.new(800, 360), Vector2.new(1024, 576), Vector2.new(1366, 768), Vector2.new(1920, 1080), Vector2.new(3840, 2160) }
+
+return function(ctx)
+	local log, check, ask, place, waitFor = ctx.log, ctx.check, ctx.ask, ctx.place, ctx.waitFor
+	local ps = ctx.readyPlayers(2)
+	check("2 players ready", ps ~= nil)
+	if not ps then
+		return
+	end
+	local p, q = ps[1], ps[2]
+	local savedSafe = Config.SafeZone.Enabled
+	Config.SafeZone.Enabled = true
+
+	local function overlap(a: any, b: any): number
+		local w = math.min(a.x + a.w, b.x + b.w) - math.max(a.x, b.x)
+		local h = math.min(a.y + a.h, b.y + b.h) - math.max(a.y, b.y)
+		return if w > 2 and h > 2 then w * h else 0
+	end
+	local function scene(name: string)
+		for _, vp in SIZES do
+			local list = ask(p, "uiLayout", vp) or {}
+			local bad = {}
+			for i, a in list do
+				if a.over then
+					table.insert(bad, "over " .. a.name .. "(" .. tostring(a.text) .. ")")
+				end
+				for j = i + 1, #list do
+					local b = list[j]
+					if a.group ~= b.group and overlap(a, b) > 0 then
+						table.insert(bad, a.name .. "x" .. b.name)
+					end
+				end
+			end
+			local names = {}
+			for _, a in list do
+				table.insert(names, a.name)
+			end
+			log(string.format("[UI] %s %dx%d: %d items (%s) bad=%s", name, vp.X, vp.Y, #list, table.concat(names, ","), table.concat(bad, "; ")))
+			check(string.format("%s %dx%d: no overflow, no overlap", name, vp.X, vp.Y), #list > 0 and #bad == 0, table.concat(bad, "; "):sub(1, 300))
+		end
+	end
+
+	-- 게임 중: 시작 방(안전 구역 글), 목표 글이 가장 길 때(들고 있음), 힌트 안내가 떠 있을 때
+	Round.startStage(1)
+	ctx.readyPlayers(2)
+	task.wait(1.5)
+	local sp = (Round.info :: any).spawns[1].Position
+	place(p, sp + Vector3.new(0, 3, 0), sp + Vector3.new(6, 2, 0))
+	ReplicatedStorage:SetAttribute("KeysNeeded", 3)
+	ReplicatedStorage:SetAttribute("ObjFound", 2)
+	ReplicatedStorage:SetAttribute("Keys", 1)
+	p:SetAttribute("Carry", 1)
+	ReplicatedStorage:SetAttribute("KeyHintReady", true)
+	task.wait(1.2)
+	local kh = ask(p, "keyHud")
+	check("scene ready: safe label + hint text shown", kh and kh.safe and kh.hint ~= nil, kh and tostring(kh.hint))
+	scene("game PC")
+	ask(p, "mobile", true)
+	task.wait(0.6)
+	scene("game phone")
+
+	-- 관전(휴대폰): q 가 살아 있고 p 는 목숨을 다 잃음
+	p:SetAttribute("Lives", 1)
+	Round.kill(p, "uiqa")
+	waitFor(function()
+		local st = ask(p, "stats")
+		return st and st.ui and st.ui.spectate
+	end, 6)
+	task.wait(0.5)
+	scene("spectate phone")
+	ask(p, "mobile", false)
+
+	-- 지도를 연 채 장이 끝나면 닫힌다
+	Round.startStage(2)
+	ctx.readyPlayers(2)
+	task.wait(1.5)
+	ask(p, "toggleMap")
+	local opened = ask(p, "map")
+	Round.autoLoop = false -- (게임 흐름이 다음 장을 열지 않게: 아래에서 로비로 간다)
+	Round.escape(p)
+	Round.escape(q)
+	local closed = waitFor(function()
+		local m = ask(p, "map")
+		return m and m.open == false
+	end, 10)
+	check("map open when the stage ends -> closes by itself", opened and opened.open == true and closed ~= nil, tostring(opened and opened.open))
+
+	-- 로비: 메뉴 열림(PC·휴대폰), 열기·닫기 20번 빠르게
+	Round.enterLobby()
+	ctx.readyPlayers(2)
+	task.wait(1.5)
+	ask(p, "lobbyMenu", true)
+	task.wait(0.4)
+	scene("lobby menu PC")
+	ask(p, "mobile", true)
+	task.wait(0.6)
+	scene("lobby menu phone")
+	local last
+	for i = 1, 20 do
+		last = ask(p, "lobbyMenu", i % 2 == 1)
+	end
+	task.wait(0.3)
+	local st = ask(p, "lobby")
+	check("menu toggled 20 times fast: ends closed, mouse locked again", st and st.menuOpen == false and st.mouseFree == false, st and tostring(st.menuOpen))
+	ask(p, "mobile", false)
+	Config.SafeZone.Enabled = savedSafe
+	Round.autoLoop = true
+end
+]]></string>
+        </Properties>
+      </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="282">
+  <Item class="SoundService" referent="285">
     <Properties>
       <string name="Name">SoundService</string>
       <token name="AmbientReverb">11</token>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="283">
+  <Item class="StarterPlayer" referent="286">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <bool name="AutoJumpEnabled">false</bool>
@@ -36151,11 +36873,11 @@ end
       <float name="CharacterWalkSpeed">10</float>
       <bool name="EnableMouseLockOption">false</bool>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="284">
+    <Item class="StarterPlayerScripts" referent="287">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="ModuleScript" referent="285">
+      <Item class="ModuleScript" referent="288">
         <Properties>
           <string name="Name">Audio</string>
           <string name="Source"><![CDATA[--!strict
@@ -36793,7 +37515,7 @@ return Audio
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="286">
+      <Item class="ModuleScript" referent="289">
         <Properties>
           <string name="Name">CreatureAnim</string>
           <string name="Source"><![CDATA[--!strict
@@ -36986,11 +37708,11 @@ return CreatureAnim
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Folder" referent="287">
+      <Item class="Folder" referent="290">
         <Properties>
           <string name="Name">Creatures</string>
         </Properties>
-        <Item class="ModuleScript" referent="288">
+        <Item class="ModuleScript" referent="291">
           <Properties>
             <string name="Name">c10h</string>
             <string name="Source"><![CDATA[--!strict
@@ -37146,7 +37868,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="289">
+        <Item class="ModuleScript" referent="292">
           <Properties>
             <string name="Name">c10n</string>
             <string name="Source"><![CDATA[--!strict
@@ -37298,7 +38020,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="290">
+        <Item class="ModuleScript" referent="293">
           <Properties>
             <string name="Name">c1h</string>
             <string name="Source"><![CDATA[--!strict
@@ -37492,7 +38214,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="291">
+        <Item class="ModuleScript" referent="294">
           <Properties>
             <string name="Name">c1n</string>
             <string name="Source"><![CDATA[--!strict
@@ -37617,7 +38339,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="292">
+        <Item class="ModuleScript" referent="295">
           <Properties>
             <string name="Name">c2h</string>
             <string name="Source"><![CDATA[--!strict
@@ -37754,7 +38476,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="293">
+        <Item class="ModuleScript" referent="296">
           <Properties>
             <string name="Name">c2n</string>
             <string name="Source"><![CDATA[--!strict
@@ -37876,7 +38598,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="294">
+        <Item class="ModuleScript" referent="297">
           <Properties>
             <string name="Name">c3h</string>
             <string name="Source"><![CDATA[--!strict
@@ -38002,7 +38724,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="295">
+        <Item class="ModuleScript" referent="298">
           <Properties>
             <string name="Name">c3n</string>
             <string name="Source"><![CDATA[--!strict
@@ -38122,7 +38844,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="296">
+        <Item class="ModuleScript" referent="299">
           <Properties>
             <string name="Name">c4h</string>
             <string name="Source"><![CDATA[--!strict
@@ -38262,7 +38984,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="297">
+        <Item class="ModuleScript" referent="300">
           <Properties>
             <string name="Name">c4n</string>
             <string name="Source"><![CDATA[--!strict
@@ -38437,7 +39159,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="298">
+        <Item class="ModuleScript" referent="301">
           <Properties>
             <string name="Name">c5h</string>
             <string name="Source"><![CDATA[--!strict
@@ -38560,7 +39282,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="299">
+        <Item class="ModuleScript" referent="302">
           <Properties>
             <string name="Name">c5n</string>
             <string name="Source"><![CDATA[--!strict
@@ -38780,7 +39502,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="300">
+        <Item class="ModuleScript" referent="303">
           <Properties>
             <string name="Name">c6h</string>
             <string name="Source"><![CDATA[--!strict
@@ -38983,7 +39705,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="301">
+        <Item class="ModuleScript" referent="304">
           <Properties>
             <string name="Name">c6n</string>
             <string name="Source"><![CDATA[--!strict
@@ -39101,7 +39823,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="302">
+        <Item class="ModuleScript" referent="305">
           <Properties>
             <string name="Name">c7h</string>
             <string name="Source"><![CDATA[--!strict
@@ -39249,7 +39971,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="303">
+        <Item class="ModuleScript" referent="306">
           <Properties>
             <string name="Name">c7n</string>
             <string name="Source"><![CDATA[--!strict
@@ -39308,7 +40030,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="304">
+        <Item class="ModuleScript" referent="307">
           <Properties>
             <string name="Name">c8h</string>
             <string name="Source"><![CDATA[--!strict
@@ -39435,7 +40157,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="305">
+        <Item class="ModuleScript" referent="308">
           <Properties>
             <string name="Name">c8n</string>
             <string name="Source"><![CDATA[--!strict
@@ -39572,7 +40294,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="306">
+        <Item class="ModuleScript" referent="309">
           <Properties>
             <string name="Name">c9h</string>
             <string name="Source"><![CDATA[--!strict
@@ -39732,7 +40454,7 @@ return M
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="307">
+        <Item class="ModuleScript" referent="310">
           <Properties>
             <string name="Name">c9n</string>
             <string name="Source"><![CDATA[--!strict
@@ -39839,7 +40561,7 @@ return M
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="308">
+      <Item class="ModuleScript" referent="311">
         <Properties>
           <string name="Name">DoppelFx</string>
           <string name="Source"><![CDATA[--!strict
@@ -40047,7 +40769,7 @@ return DoppelFx
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="309">
+      <Item class="ModuleScript" referent="312">
         <Properties>
           <string name="Name">JumpScare</string>
           <string name="Source"><![CDATA[--!strict
@@ -40642,7 +41364,16 @@ function JumpScare.play(scream: (() -> ())?, kind: string?, sprite: Sprite?, cre
 
 	gui.Enabled = true
 	clearCreatureView()
-	local has3D = creatureModel ~= nil and JumpScare.buildCreature(creatureModel :: Model, creaturePose)
+	-- (괴물 장면을 짓다 오류가 나도 검은 화면이 남지 않게: 실패하면 그림(sprite)으로)
+	local has3D = false
+	if creatureModel ~= nil then
+		local ok, r = pcall(JumpScare.buildCreature, creatureModel :: Model, creaturePose)
+		has3D = ok and r == true
+		if not ok then
+			warn("[JumpScare] creature view failed: " .. tostring(r))
+			clearCreatureView()
+		end
+	end
 	creatureImg.Visible = sprite ~= nil and not has3D
 	if has3D then
 		for _, c in face:GetChildren() do
@@ -40739,7 +41470,7 @@ return JumpScare
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="310">
+      <Item class="ModuleScript" referent="313">
         <Properties>
           <string name="Name">KeyHUD</string>
           <string name="Source"><![CDATA[--!strict
@@ -40751,6 +41482,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Config = require(ReplicatedStorage.Shared.Config)
+local MobileUI = require(script.Parent:WaitForChild("MobileUI"))
 
 local KeyHUD = {}
 local player = Players.LocalPlayer
@@ -40774,14 +41506,20 @@ local function makeLabel(y: number, size: number): TextLabel
 	return l
 end
 local label = makeLabel(18, 18)
+label.Name = "Objective"
+label.Size = UDim2.fromOffset(460, 28) -- (오른쪽 맞춤이라 긴 목표 글은 왼쪽으로 자란다: 칸을 글 길이만큼)
 local livesLabel = makeLabel(46, 18)
+livesLabel.Name = "Lives"
 local hintLabel = makeLabel(74, 15) -- (마지막 열쇠 힌트 안내)
+hintLabel.Name = "HintText"
+hintLabel.Size = UDim2.fromOffset(460, 25)
 hintLabel.TextColor3 = Color3.fromRGB(239, 200, 110)
 hintLabel.Visible = false
 
 local safeLabel = Instance.new("TextLabel")
+safeLabel.Name = "SafeZone"
 safeLabel.AnchorPoint = Vector2.new(0.5, 0)
-safeLabel.Position = UDim2.new(0.5, 0, 0, 18)
+safeLabel.Position = UDim2.new(0.5, 0, 0, 52) -- (y 18 은 오른쪽 위 목표 글(길면 왼쪽으로 자람)과 좁은 화면에서 겹쳤다)
 safeLabel.Size = UDim2.fromOffset(420, 26)
 safeLabel.BackgroundTransparency = 1
 safeLabel.Font = Enum.Font.GothamMedium
@@ -40849,6 +41587,8 @@ local function inSafe(pos: Vector3): boolean
 end
 
 local acc = 0
+local lastPhone: boolean? = nil
+local refreshHint: () -> () = function() end -- (아래에서 정한다)
 RunService.Heartbeat:Connect(function(dt)
 	acc += dt
 	if acc < 0.2 then
@@ -40858,6 +41598,12 @@ RunService.Heartbeat:Connect(function(dt)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	safeLabel.Visible = Config.SafeZone.Enabled and playing() and root ~= nil and player:GetAttribute("Status") == "Alive" and inSafe(root.Position)
+	-- (휴대폰 버튼이 나중에 켜지거나 꺼져도 힌트 안내 자리·문구를 맞춘다)
+	local phone = MobileUI.state().enabled
+	if phone ~= lastPhone then
+		lastPhone = phone
+		refreshHint()
+	end
 end)
 
 -- 마지막 열쇠 힌트: 준비되면(서버 KeyHintReady) H(휴대폰은 힌트 버튼)로 그 상자 위치를 팀 지도에 표시
@@ -40874,14 +41620,17 @@ function KeyHUD.requestHint()
 		KeyHint:FireServer()
 	end
 end
-local function refreshHint()
+refreshHint = function()
 	local shown = ReplicatedStorage:GetAttribute("KeyHintPos") ~= nil and ReplicatedStorage:GetAttribute("HasKey") ~= true
 	local what = (ReplicatedStorage:GetAttribute("ObjItem") :: string?) or "열쇠"
+	-- (휴대폰 화면 버튼을 쓰면: 힌트 버튼 안내, 오른쪽 위 지도 버튼 왼쪽에 — 예전엔 지도 버튼에 겹쳤다)
+	local phone = MobileUI.state().enabled
+	hintLabel.Position = if phone then UDim2.new(1, -116, 0, 74) else UDim2.new(1, -24, 0, 74)
 	if KeyHUD.hintAvailable() then
-		hintLabel.Text = if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then ("힌트 버튼 — 목숨 1개로 마지막 " .. what .. " 위치 보기") else ("H — 목숨 1개로 마지막 " .. what .. " 힌트 보기")
+		hintLabel.Text = if phone then ("힌트 버튼 — 목숨 1개로 마지막 " .. what .. " 위치 보기") else ("H — 목숨 1개로 마지막 " .. what .. " 힌트 보기")
 		hintLabel.Visible = true
 	elseif shown and playing() then
-		hintLabel.Text = "마지막 " .. what .. " 위치가 지도(Q)에 표시됨"
+		hintLabel.Text = "마지막 " .. what .. (if phone then " 위치가 지도에 표시됨" else " 위치가 지도(Q)에 표시됨")
 		hintLabel.Visible = true
 	else
 		hintLabel.Visible = false
@@ -40915,7 +41664,7 @@ return KeyHUD
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="311">
+      <Item class="ModuleScript" referent="314">
         <Properties>
           <string name="Name">LobbyUI</string>
           <string name="Source"><![CDATA[--!strict
@@ -40954,6 +41703,43 @@ panel.BackgroundColor3 = Color3.new(0, 0, 0)
 panel.BackgroundTransparency = 0.15
 panel.BorderSizePixel = 0
 panel.Parent = gui
+-- 작은 화면(휴대폰 가로 800×360 등)에서 패널이 위아래로 잘리지 않게 줄인다
+local panelScale = Instance.new("UIScale")
+panelScale.Parent = panel
+local MobileUI = require(script.Parent:WaitForChild("MobileUI"))
+local fakeVP: Vector2? = nil -- (테스트·화면 검사: 그 크기라면)
+local function fitPanel()
+	local cam = workspace.CurrentCamera
+	local vp = fakeVP or (if cam then cam.ViewportSize else Vector2.new(1920, 1080))
+	panelScale.Scale = math.clamp(math.min((vp.Y - 24) / 420, (vp.X * 0.62) / 560), 0.45, 1)
+	-- 휴대폰 화면 버튼(음파·달리기·웅크리기·방 메뉴)은 오른쪽에 있다: 버튼을 쓰면 패널을 왼쪽에 둔다(예전엔 버튼이 패널을 덮어
+	-- 참가·난이도 버튼을 누르면 음파가 나가거나 달리기가 켜졌다)
+	local phone = MobileUI.state().enabled
+	panel.AnchorPoint = if phone then Vector2.new(0, 0.5) else Vector2.new(1, 0.5)
+	panel.Position = if phone then UDim2.new(0, 24, 0.5, 0) else UDim2.new(1, -24, 0.5, 0)
+end
+fitPanel()
+local function watchCam()
+	local cam = workspace.CurrentCamera
+	if cam then
+		cam:GetPropertyChangedSignal("ViewportSize"):Connect(fitPanel)
+	end
+	fitPanel()
+end
+watchCam()
+workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchCam)
+-- (휴대폰 버튼이 켜지거나 꺼지면 패널 자리를 다시)
+local lastPhone: boolean? = nil
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		local phone = MobileUI.state().enabled
+		if phone ~= lastPhone then
+			lastPhone = phone
+			fitPanel()
+		end
+	end
+end)
 local stroke = Instance.new("UIStroke")
 stroke.Color = GREY
 stroke.Thickness = 1
@@ -41199,6 +41985,12 @@ function LobbyUI.click(text: string): boolean
 	return false
 end
 
+-- (테스트·화면 검사) 그 화면 크기라면 패널 크기(nil 이면 실제 화면으로)
+function LobbyUI.fitFor(vp: Vector2?)
+	fakeVP = vp
+	fitPanel()
+end
+
 -- 메뉴가 열려 마우스가 풀려 있는가(커서 표시 여부)
 function LobbyUI.mouseFree(): boolean
 	return modal.Visible
@@ -41214,7 +42006,7 @@ function LobbyUI.state()
 end
 
 UserInputService.InputBegan:Connect(function(input, processed)
-	if input.KeyCode == Enum.KeyCode.Tab and inLobby() then
+	if not processed and input.KeyCode == Enum.KeyCode.Tab and inLobby() then
 		LobbyUI.setMenu(not menuOpen)
 	end
 end)
@@ -41227,7 +42019,7 @@ return LobbyUI
 ]]></string>
         </Properties>
       </Item>
-      <Item class="LocalScript" referent="312">
+      <Item class="LocalScript" referent="315">
         <Properties>
           <string name="Name">Main</string>
           <string name="Source"><![CDATA[--!strict
@@ -41360,10 +42152,10 @@ local function tryBuild()
 	end
 	building = true
 	task.spawn(function()
-		-- 모든 파트가 복제될 때까지
+		-- 모든 파트가 복제될 때까지(그사이 다음 장으로 바뀌어 이 폴더가 지워지면 기다리지 않는다)
 		local want = (stage:GetAttribute("PartCount") :: number?) or 0
 		local t0 = os.clock()
-		while os.clock() - t0 < 20 do
+		while os.clock() - t0 < 20 and stage.Parent do
 			local n = 0
 			for _, d in stage:GetDescendants() do
 				if d:IsA("BasePart") then
@@ -41375,15 +42167,25 @@ local function tryBuild()
 			end
 			task.wait(0.2)
 		end
-		Pulses.clear()
-		Lines.clear()
-		DoppelFx.clear()
-		Reveal.clear()
-		World.build(stage)
-		MapView.load(stage)
-		task.spawn(Lines.prewarm, Config.Sonar.PoolSize) -- 선 파트를 풀 크기까지 미리 만들기(음파 도중 새로 만들면 그 프레임이 끊긴다)
+		-- (도중 오류가 나도 building 이 true 로 남아 다음 장을 영영 못 짓는 일이 없게 pcall)
+		local ok, err = pcall(function()
+			if not stage.Parent then
+				return -- (이미 다음 장으로 바뀌었다: 아래 tryBuild 가 새 장을 짓는다)
+			end
+			Pulses.clear()
+			Lines.clear()
+			DoppelFx.clear()
+			Reveal.clear()
+			World.build(stage)
+			MapView.load(stage)
+			task.spawn(Lines.prewarm, Config.Sonar.PoolSize) -- 선 파트를 풀 크기까지 미리 만들기(음파 도중 새로 만들면 그 프레임이 끊긴다)
+		end)
 		building = false
-		if stage:GetAttribute("BuildId") ~= World.buildId then
+		if not ok then
+			warn("[Sonar] stage build failed: " .. tostring(err))
+		end
+		-- (짓는 동안 새 장이 왔으면 그 장을 짓는다: tryBuild 는 이미 지은 장이면 그냥 돌아간다. 같은 장이 실패했으면 되풀이하지 않는다)
+		if ok or workspace:FindFirstChild("Stage") ~= stage then
 			tryBuild()
 		end
 	end)
@@ -41476,6 +42278,10 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		return
 	end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		-- (로비 메뉴가 열려 마우스가 풀려 있으면 클릭은 메뉴용: 음파를 쏘지 않는다)
+		if LobbyUI.mouseFree() then
+			return
+		end
 		if spectating() then
 			spectateIndex += 1
 		else
@@ -41495,6 +42301,9 @@ end
 local shownPrompt: ProximityPrompt? = nil
 ProximityPromptService.PromptShown:Connect(function(prompt)
 	if prompt.Style == Enum.ProximityPromptStyle.Custom then
+		-- E 는 아래 한 곳에서 처리한다(조준한 서랍이 먼저, 아니면 이 안내). 안내의 E 를 그대로 두면 서랍을 보며 E 를 눌러도
+		-- 옆 사물함에 숨거나 문이 같이 열렸다(이 클라이언트에서만 바꾼다)
+		prompt.KeyboardKeyCode = Enum.KeyCode.Unknown
 		shownPrompt = prompt
 		UI.setPrompt(promptText(prompt))
 		local function refresh()
@@ -41542,6 +42351,7 @@ end
 MobileUI.canInteract = function(): boolean
 	return SearchLook.target() ~= nil or shownPrompt ~= nil
 end
+local holdSeq = 0
 MobileUI.onInteract = function()
 	-- 조준한 서랍·뚜껑이 먼저(E 와 같다), 아니면 지금 안내 중인 문·숨는 곳
 	if SearchLook.target() then
@@ -41551,12 +42361,39 @@ MobileUI.onInteract = function()
 	local pr = shownPrompt
 	if pr then
 		pr:InputHoldBegin()
-		-- (꾹 눌러야 하는 것(장치에 꽂기)은 그 시간만큼 누르고 있는다)
+		-- (꾹 눌러야 하는 것(장치에 꽂기)은 그 시간만큼 누르고 있는다. 빨리 두 번 누르면 앞 누름의 끝이 뒤 누름을 끊지 않게 번호로)
+		holdSeq += 1
+		local mine = holdSeq
 		task.delay(pr.HoldDuration + 0.1, function()
-			pr:InputHoldEnd()
+			if holdSeq == mine then
+				pr:InputHoldEnd()
+			end
 		end)
 	end
 end
+
+-- 키보드 E: 조준한 서랍·뚜껑(SearchLook 이 처리)이 없을 때만 지금 안내 중인 문·숨는 곳·장치를 누른다(떼면 뗀다)
+local heldPrompt: ProximityPrompt? = nil
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed or input.KeyCode ~= Enum.KeyCode.E then
+		return
+	end
+	if SearchLook.target() then
+		return
+	end
+	local pr = shownPrompt
+	if pr and pr.Enabled then
+		heldPrompt = pr
+		pr:InputHoldBegin()
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.E and heldPrompt then
+		local pr = heldPrompt
+		heldPrompt = nil
+		pr:InputHoldEnd()
+	end
+end)
 MobileUI.onMap = function()
 	MapView.toggle()
 end
@@ -41837,7 +42674,7 @@ RunService.RenderStepped:Connect(function(dt)
 					specCF = (specCF :: CFrame):Lerp(want, 1 - math.exp(-dt * 10))
 				end
 				cam.CFrame = specCF :: CFrame
-				UI.setSpectate("관전 중: " .. t.DisplayName .. "   (좌클릭: 대상 변경)")
+				UI.setSpectate("관전 중: " .. t.DisplayName .. (if MobileUI.state().enabled then "   (다음 사람 버튼: 대상 변경)" else "   (좌클릭: 대상 변경)"))
 			end
 		else
 			UI.setSpectate("관전할 생존자가 없습니다")
@@ -42171,6 +43008,18 @@ task.spawn(function()
 				end
 			end
 			return n
+		elseif cmd == "uiLayout" then
+			-- (테스트·화면 검사) arg = Vector2 화면 크기: 그 크기에서 보이는 글·버튼·패널 위치
+			return require(script.Parent:WaitForChild("UILayoutQA")).measure(arg :: Vector2, MobileUI, LobbyUI)
+		elseif cmd == "fireRemote" then
+			-- (테스트·네트워크 검사) arg = { 이름, 값... }: 그 RemoteEvent 를 그대로 보낸다(잘못된 값·늦은 값 흉내)
+			local t = arg :: { any }
+			local ev = Remotes:FindFirstChild(t[1]) :: RemoteEvent?
+			if ev then
+				ev:FireServer(table.unpack(t, 2, t.n or #t))
+				return true
+			end
+			return false
 		elseif cmd == "linesDump" then
 			-- (테스트) arg = { p, r, maxLen }: 그 근처 켜진 선 목록(짧은 것부터)
 			local t = arg :: { any }
@@ -42579,7 +43428,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="313">
+      <Item class="ModuleScript" referent="316">
         <Properties>
           <string name="Name">MapView</string>
           <string name="Source"><![CDATA[--!strict
@@ -42880,6 +43729,7 @@ function Map.load(stage: Instance)
 	lineCount = 0
 	exploredCount = 0
 	exitMark.Visible = false
+	Map.setOpen(false) -- (새 장은 닫힌 지도로: 열린 채 넘어오면 결과·로비 화면을 덮었다)
 	aspect.AspectRatio = if H > 0 then W / H else 1
 	-- 팀이 이미 밝힌 칸을 서버에서 받아 온다(다시 살아나거나 다시 들어와도 지도가 이어진다)
 	currentBuild = stage:GetAttribute("BuildId") :: number?
@@ -42946,6 +43796,14 @@ end
 function Map.toggle()
 	Map.setOpen(not isOpen)
 end
+
+-- 게임 중이 아니면(결과·로딩·로비) 지도를 닫는다: 지도(DisplayOrder 20)가 STAGE CLEAR·사망·로비 메뉴를 덮고,
+-- 로비에는 휴대폰 지도 버튼이 없어 닫을 수 없었다
+ReplicatedStorage:GetAttributeChangedSignal("RoundState"):Connect(function()
+	if isOpen and ReplicatedStorage:GetAttribute("RoundState") ~= "Playing" then
+		Map.setOpen(false)
+	end
+end)
 
 function Map.state()
 	local shown = 0
@@ -43033,7 +43891,7 @@ return Map
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="314">
+      <Item class="ModuleScript" referent="317">
         <Properties>
           <string name="Name">Mates</string>
           <string name="Source"><![CDATA[--!strict
@@ -43126,7 +43984,7 @@ return Mates
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="315">
+      <Item class="ModuleScript" referent="318">
         <Properties>
           <string name="Name">MobileUI</string>
           <string name="Source"><![CDATA[--!strict
@@ -43245,9 +44103,9 @@ local LAYOUT: { Slot } = {
 }
 local hookedJump: Instance? = nil -- (로블록스 점프 버튼: 다시 켜지는 순간 바로 숨긴다)
 local lastVP = Vector2.zero
-local function layout()
+local function layout(fake: Vector2?)
 	local cam = workspace.CurrentCamera
-	local vp = if cam then cam.ViewportSize else Vector2.new(812, 375)
+	local vp = fake or (if cam then cam.ViewportSize else Vector2.new(812, 375))
 	if vp == lastVP then
 		return
 	end
@@ -43368,6 +44226,16 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 
+-- (테스트·화면 검사) 그 화면 크기라면 버튼이 어디에 놓이는가: fake 크기로 배치(nil 이면 실제 화면으로 되돌림)
+function MobileUI.layoutFor(fake: Vector2?)
+	lastVP = Vector2.zero
+	layout(fake)
+	if not fake then
+		lastVP = Vector2.zero
+		layout()
+	end
+end
+
 -- (테스트) 보이는 버튼 이름
 function MobileUI.state()
 	local shown = {}
@@ -43384,7 +44252,7 @@ return MobileUI
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="316">
+      <Item class="ModuleScript" referent="319">
         <Properties>
           <string name="Name">MonsterAnim</string>
           <string name="Source"><![CDATA[--!strict
@@ -44271,7 +45139,7 @@ return Anim
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="317">
+      <Item class="ModuleScript" referent="320">
         <Properties>
           <string name="Name">Movement</string>
           <string name="Source"><![CDATA[--!strict
@@ -44373,7 +45241,7 @@ return Movement
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="318">
+      <Item class="ModuleScript" referent="321">
         <Properties>
           <string name="Name">NetStat</string>
           <string name="Source"><![CDATA[--!strict
@@ -44401,7 +45269,7 @@ return NetStat
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="319">
+      <Item class="ModuleScript" referent="322">
         <Properties>
           <string name="Name">Perf</string>
           <string name="Source"><![CDATA[--!strict
@@ -44521,7 +45389,7 @@ return Perf
 ]]></string>
         </Properties>
       </Item>
-      <Item class="LocalScript" referent="320">
+      <Item class="LocalScript" referent="323">
         <Properties>
           <string name="Name">RbxCharacterSounds</string>
           <string name="Source"><![CDATA[-- 기본 캐릭터 소리(RbxCharacterSounds)를 대체한다: 같은 이름의 빈 스크립트를 두면 Roblox 기본 발소리가 꺼진다.
@@ -44529,7 +45397,7 @@ return Perf
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="321">
+      <Item class="ModuleScript" referent="324">
         <Properties>
           <string name="Name">Reveal</string>
           <string name="Source"><![CDATA[--!strict
@@ -44794,7 +45662,7 @@ return Reveal
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="322">
+      <Item class="ModuleScript" referent="325">
         <Properties>
           <string name="Name">RigAnim</string>
           <string name="Source"><![CDATA[--!strict
@@ -45421,7 +46289,7 @@ return RigAnim
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="323">
+      <Item class="ModuleScript" referent="326">
         <Properties>
           <string name="Name">SearchLook</string>
           <string name="Source"><![CDATA[--!strict
@@ -45485,9 +46353,11 @@ function SearchLook.use(): boolean
 end
 
 UserInputService.InputBegan:Connect(function(input, processed)
-	if input.KeyCode == Enum.KeyCode.E and current then
-		SearchLook.use()
+	-- (채팅 입력 중의 e 는 무시. 판정은 누른 순간의 조준으로 — Main 의 E(문·숨는 곳)와 같은 기준이라 둘이 함께 일어나지 않는다)
+	if processed or input.KeyCode ~= Enum.KeyCode.E then
+		return
 	end
+	SearchLook.use()
 end)
 
 local Perf = require(script.Parent:WaitForChild("Perf"))
@@ -45516,7 +46386,7 @@ return SearchLook
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="324">
+      <Item class="ModuleScript" referent="327">
         <Properties>
           <string name="Name">SonarEdgeDiff</string>
           <string name="Source"><![CDATA[--!nonstrict
@@ -45760,7 +46630,7 @@ return D
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="325">
+      <Item class="ModuleScript" referent="328">
         <Properties>
           <string name="Name">SonarLines</string>
           <string name="Source"><![CDATA[--!strict
@@ -46438,7 +47308,7 @@ return Lines
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="326">
+      <Item class="ModuleScript" referent="329">
         <Properties>
           <string name="Name">SonarPartQA</string>
           <string name="Source"><![CDATA[--!strict
@@ -46974,7 +47844,7 @@ return PQ
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="327">
+      <Item class="ModuleScript" referent="330">
         <Properties>
           <string name="Name">SonarPulses</string>
           <string name="Source"><![CDATA[--!strict
@@ -47752,7 +48622,7 @@ return Pulses
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="328">
+      <Item class="ModuleScript" referent="331">
         <Properties>
           <string name="Name">SonarQA</string>
           <string name="Source"><![CDATA[--!strict
@@ -48099,7 +48969,7 @@ return QA
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="329">
+      <Item class="ModuleScript" referent="332">
         <Properties>
           <string name="Name">SonarViewQA</string>
           <string name="Source"><![CDATA[--!nonstrict
@@ -48323,7 +49193,7 @@ return V
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="330">
+      <Item class="ModuleScript" referent="333">
         <Properties>
           <string name="Name">SonarWorld</string>
           <string name="Source"><![CDATA[--!strict
@@ -49812,7 +50682,7 @@ return World
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="331">
+      <Item class="ModuleScript" referent="334">
         <Properties>
           <string name="Name">SonarWorldBase</string>
           <string name="Source"><![CDATA[-- (시험 전용 기준선: fbf6348 의 SonarWorld 그대로. SonarEdgeDiff 가 지금 선과 비교한다. 게임에서는 안 쓴다)
@@ -50468,7 +51338,7 @@ return World
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="332">
+      <Item class="ModuleScript" referent="335">
         <Properties>
           <string name="Name">SpriteAnim</string>
           <string name="Source"><![CDATA[--!strict
@@ -50667,7 +51537,7 @@ return SpriteAnim
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="333">
+      <Item class="ModuleScript" referent="336">
         <Properties>
           <string name="Name">UI</string>
           <string name="Source"><![CDATA[--!strict
@@ -50738,8 +51608,18 @@ barFill.Parent = barBack
 
 -- 스테이지 이름(왼쪽 위, 흐리게)
 local stageLabel = label(gui, "", 14, UDim2.fromOffset(18, 14), Vector2.zero)
+stageLabel.Name = "StageName"
 stageLabel.TextXAlignment = Enum.TextXAlignment.Left
 stageLabel.TextTransparency = 0.45
+-- (로비에서는 감춘다: 휴대폰 로비 패널이 왼쪽에 서서 좁은 화면에서 겹쳤다. 로비는 패널이 이미 보여 준다)
+do
+	local RS = game:GetService("ReplicatedStorage")
+	local function syncStageLabel()
+		stageLabel.Visible = RS:GetAttribute("RoundState") ~= "Lobby"
+	end
+	RS:GetAttributeChangedSignal("RoundState"):Connect(syncStageLabel)
+	syncStageLabel()
+end
 
 -- 가운데 큰 제목(스테이지 시작 시 잠깐)
 local title = label(gui, "", 26, UDim2.fromScale(0.5, 0.36), Vector2.new(0.5, 0.5), true)
@@ -50748,6 +51628,7 @@ title.Size = UDim2.fromOffset(900, 40)
 
 -- 짧은 안내(가운데 아래)
 local hint = label(gui, "", 15, UDim2.new(0.5, 0, 0.5, 46), Vector2.new(0.5, 0))
+hint.Name = "Hint"
 hint.TextTransparency = 1
 -- (긴 목표 안내가 휴대폰 화면 밖으로 넘치지 않게: 화면 폭 안에서 두 줄까지 줄바꿈)
 hint.Size = UDim2.new(0.9, 0, 0, 44)
@@ -50759,6 +51640,7 @@ hintMax.Parent = hint
 
 -- 상호작용 안내
 local prompt = label(gui, "", 15, UDim2.new(0.5, 0, 0.5, 26), Vector2.new(0.5, 0))
+prompt.Name = "Prompt"
 prompt.TextTransparency = 0.2
 prompt.Visible = false
 
@@ -50774,7 +51656,8 @@ local ovTitle = label(overlay, "", 40, UDim2.fromScale(0.5, 0.44), Vector2.new(0
 ovTitle.Size = UDim2.fromOffset(900, 56)
 ovTitle.ZIndex = 11
 ovTitle.TextTransparency = 1
-local ovSub = label(overlay, "", 16, UDim2.fromScale(0.5, 0.53), Vector2.new(0.5, 0.5))
+-- (제목 바로 아래에 붙인다: 예전 0.53 비율 자리는 큰 화면(4K)에서 가운데 아래 안내 글(0.5 + 46)과 겹쳤다)
+local ovSub = label(overlay, "", 16, UDim2.new(0.5, 0, 0.44, 44), Vector2.new(0.5, 0.5))
 ovSub.Size = UDim2.fromOffset(900, 24)
 ovSub.ZIndex = 11
 ovSub.TextColor3 = Color3.fromRGB(160, 160, 160)
@@ -50782,6 +51665,7 @@ ovSub.TextTransparency = 1
 
 -- 관전 안내(아래쪽)
 local spectate = label(gui, "", 14, UDim2.new(0.5, 0, 1, -40), Vector2.new(0.5, 0.5))
+spectate.Name = "Spectate"
 spectate.TextColor3 = Color3.fromRGB(170, 170, 170)
 spectate.Visible = false
 
@@ -50904,9 +51788,130 @@ return UI
 ]]></string>
         </Properties>
       </Item>
+      <Item class="ModuleScript" referent="337">
+        <Properties>
+          <string name="Name">UILayoutQA</string>
+          <string name="Source"><![CDATA[--!strict
+-- (테스트·화면 검사) 화면 크기 w×h 라면 화면에 보이는 글·버튼·패널이 어디에 놓이는가를 계산한다(실제 창 크기는 못 바꾸므로
+-- UDim2·AnchorPoint·UIScale·UISizeConstraint 와 글자 폭(TextService)으로 직접 계산). 휴대폰 버튼·로비 패널은 그 크기로 다시 배치해 본다.
+-- 돌려주는 것: { name, group(ScreenGui/맨 위 부모), x, y, w, h, over(글이 칸·화면을 넘침) }
+local Players = game:GetService("Players")
+local TextService = game:GetService("TextService")
+
+local QA = {}
+
+local GUIS = { SonarUI = true, KeyHUD = true, MobileUI = true, Lobby = true }
+
+local function uiScale(o: Instance): number
+	local s = o:FindFirstChildOfClass("UIScale")
+	return if s then s.Scale else 1
+end
+
+local function boxOf(o: GuiObject, vp: Vector2): (Vector2, Vector2)
+	local parent = o.Parent
+	local pPos, pSize = Vector2.zero, vp
+	if parent and parent:IsA("GuiObject") then
+		pPos, pSize = boxOf(parent, vp)
+	end
+	local sz = Vector2.new(pSize.X * o.Size.X.Scale + o.Size.X.Offset, pSize.Y * o.Size.Y.Scale + o.Size.Y.Offset)
+	local c = o:FindFirstChildOfClass("UISizeConstraint")
+	if c then
+		sz = Vector2.new(math.clamp(sz.X, c.MinSize.X, c.MaxSize.X), math.clamp(sz.Y, c.MinSize.Y, c.MaxSize.Y))
+	end
+	sz *= uiScale(o)
+	local at = pPos + Vector2.new(pSize.X * o.Position.X.Scale + o.Position.X.Offset, pSize.Y * o.Position.Y.Scale + o.Position.Y.Offset)
+	return at - o.AnchorPoint * sz, sz
+end
+
+local function shown(o: GuiObject): boolean
+	local x: Instance? = o
+	while x and x:IsA("GuiObject") do
+		if not x.Visible then
+			return false
+		end
+		x = x.Parent
+	end
+	return x ~= nil and x:IsA("ScreenGui") and x.Enabled
+end
+
+function QA.measure(vp: Vector2, mobileUI: any, lobbyUI: any): { any }
+	if mobileUI then
+		mobileUI.layoutFor(vp)
+	end
+	if lobbyUI then
+		lobbyUI.fitFor(vp)
+	end
+	local out = {}
+	local boxes = {}
+	local pg = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	for _, g in (if pg then pg:GetChildren() else {}) do
+		if g:IsA("ScreenGui") and GUIS[g.Name] and g.Enabled then
+			for _, o in g:GetDescendants() do
+				if not o:IsA("GuiObject") or not shown(o) then
+					continue
+				end
+				local top: Instance = o
+				while top.Parent and top.Parent ~= g do
+					top = top.Parent :: Instance
+				end
+				local pos, size = boxOf(o, vp)
+				table.insert(boxes, { o = o, g = g, top = top, pos = pos, size = size })
+			end
+		end
+	end
+	-- (위치는 기다림 없이 한 번에 계산했다: 휴대폰 버튼·패널을 실제 화면으로 되돌린 뒤 글자 폭을 잰다 — 글자 폭 재기는 기다린다)
+	if mobileUI then
+		mobileUI.layoutFor(nil)
+	end
+	if lobbyUI then
+		lobbyUI.fitFor(nil)
+	end
+	for _, bx in boxes do
+		do
+			local o, g, top, pos, size = bx.o, bx.g, bx.top, bx.pos, bx.size
+				local rec: any = nil
+				if o:IsA("TextLabel") or o:IsA("TextButton") then
+					local t = o :: any
+					if o:IsA("TextLabel") and (t.Text == "" or t.TextTransparency >= 0.99) then
+						continue
+					end
+					if o:IsA("TextButton") then
+						rec = { x = pos.X, y = pos.Y, w = size.X, h = size.Y, over = false }
+					else
+						local ts = t.TextSize * uiScale(o)
+						local bound = if t.TextWrapped then Vector2.new(math.max(1, size.X), 1e4) else Vector2.new(1e5, 1e4)
+						local params = Instance.new("GetTextBoundsParams")
+						params.Text = t.Text
+						params.Font = t.FontFace
+						params.Size = ts
+						params.Width = bound.X
+						local ok, tb = pcall(TextService.GetTextBoundsAsync, TextService, params)
+						local tw, th = if ok then tb.X else #t.Text * ts * 0.6, if ok then tb.Y else ts
+						local x = if t.TextXAlignment == Enum.TextXAlignment.Left then pos.X elseif t.TextXAlignment == Enum.TextXAlignment.Right then pos.X + size.X - tw else pos.X + (size.X - tw) / 2
+						local y = if t.TextYAlignment == Enum.TextYAlignment.Top then pos.Y elseif t.TextYAlignment == Enum.TextYAlignment.Bottom then pos.Y + size.Y - th else pos.Y + (size.Y - th) / 2
+						local over = (not t.TextScaled) and ((not t.TextWrapped and tw > size.X + 1) or (t.TextWrapped and th > size.Y + 2) or x < -1 or x + tw > vp.X + 1)
+						rec = { x = x, y = y, w = tw, h = th, over = over, text = string.sub(t.Text, 1, 40) }
+					end
+				elseif o.Name == "Panel" and g.Name == "Lobby" then
+					rec = { x = pos.X, y = pos.Y, w = size.X, h = size.Y, over = pos.Y < -1 or pos.Y + size.Y > vp.Y + 1 or pos.X < -1 }
+				end
+				if rec then
+					rec.name = o.Name
+					rec.group = g.Name .. "/" .. top.Name
+					table.insert(out, rec)
+				end
+		end
+	end
+	return out
+end
+
+return QA
+]]></string>
+        </Properties>
+      </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="334">
+  <Item class="Workspace" referent="338">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>
